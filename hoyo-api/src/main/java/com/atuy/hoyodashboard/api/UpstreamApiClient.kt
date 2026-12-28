@@ -1250,13 +1250,13 @@ class UpstreamApiClient(
 
 class ApiTransport internal constructor(
     private val onCookieUpdate: ((String) -> Unit)?,
-    private val openConnection: (URL) -> HttpURLConnection
+    private val openConnection: ((URL) -> HttpURLConnection)?
 ) {
     constructor(onCookieUpdate: ((String) -> Unit)? = null) :
-        this(onCookieUpdate, { it.openConnection() as HttpURLConnection })
+        this(onCookieUpdate, null)
 
     private val random = SecureRandom()
-    private val userAgent = "Mozilla/5.0 (Linux; Android 16) AppleWebKit/537.36 Chrome/130.0 Mobile Safari/537.36"
+    private val userAgent = HttpEngine.USER_AGENT
 
     suspend fun send(
         base: String,
@@ -1295,43 +1295,61 @@ class ApiTransport internal constructor(
         rpcHeaders: Boolean = false,
         signed: Boolean = false,
         repeated: Map<String, List<String>> = emptyMap()
-    ): ApiExchange = withContext(Dispatchers.IO) {
+    ): ApiExchange {
         require(verb == "GET" || verb == "POST")
         val url = ApiUrlComposer.compose(base, endpoint, params, repeated)
-        val connection = openConnection(url).apply {
-            requestMethod = verb
-            connectTimeout = 15000
-            readTimeout = 20000
-            instanceFollowRedirects = false
-            if (cookie.isNotBlank()) setRequestProperty("Cookie", cookie)
-            setRequestProperty("User-Agent", userAgent)
-            setRequestProperty("Accept", "application/json")
+        val requestHeaders = buildMap {
+            if (cookie.isNotBlank()) put("Cookie", cookie)
+            put("User-Agent", userAgent)
+            put("Accept", "application/json")
             if (rpcHeaders) {
-                setRequestProperty("x-rpc-language", language)
-                setRequestProperty("x-rpc-lang", language)
+                put("x-rpc-language", language)
+                put("x-rpc-lang", language)
             }
             if (signed) {
-                setRequestProperty("x-rpc-app_version", if (region == ApiRegion.CHINESE) "2.11.1" else "1.5.0")
-                setRequestProperty("x-rpc-client_type", "5")
-                setRequestProperty("DS", dynamicSecret(region, body, params))
+                put("x-rpc-app_version", if (region == ApiRegion.CHINESE) "2.11.1" else "1.5.0")
+                put("x-rpc-client_type", "5")
+                put("DS", dynamicSecret(region, body, params))
             }
-            headers.forEach { (name, value) -> setRequestProperty(name, value) }
-            if (body != null) {
-                doOutput = true
-                setRequestProperty("Content-Type", "application/json; charset=UTF-8")
-            }
+            putAll(headers)
         }
-        try {
-            if (body != null) {
-                connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+        val opener = openConnection
+        if (opener == null) {
+            val response = HttpEngine.execute(
+                url = url.toString(),
+                method = verb,
+                headers = requestHeaders,
+                jsonBody = body
+            )
+            if (response.code !in 200..299) {
+                throw HoYoApiException("HTTP ${response.code}", httpStatus = response.code)
             }
-            val status = connection.responseCode
-            val payload = (if (status in 200..299) connection.inputStream else connection.errorStream)
-                ?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
-            if (status !in 200..299) throw HoYoApiException("HTTP " + status, httpStatus = status)
-            ApiExchange(JSONObject(payload), connection.headerFields.orEmpty())
-        } finally {
-            connection.disconnect()
+            return ApiExchange(JSONObject(response.body), response.headers)
+        }
+        return withContext(Dispatchers.IO) {
+            val connection = opener(url).apply {
+                requestMethod = verb
+                connectTimeout = 15000
+                readTimeout = 20000
+                instanceFollowRedirects = false
+                requestHeaders.forEach { (name, value) -> setRequestProperty(name, value) }
+                if (body != null) {
+                    doOutput = true
+                    setRequestProperty("Content-Type", "application/json; charset=UTF-8")
+                }
+            }
+            try {
+                if (body != null) {
+                    connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+                }
+                val status = connection.responseCode
+                val payload = (if (status in 200..299) connection.inputStream else connection.errorStream)
+                    ?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+                if (status !in 200..299) throw HoYoApiException("HTTP " + status, httpStatus = status)
+                ApiExchange(JSONObject(payload), connection.headerFields.orEmpty())
+            } finally {
+                connection.disconnect()
+            }
         }
     }
 

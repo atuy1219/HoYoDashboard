@@ -62,6 +62,43 @@ class HoYoClient(
         }
     }
 
+    /**
+     * Streams dashboard updates as soon as each game's note responds.
+     * When [cachedRoles] is provided, note requests fire immediately in parallel
+     * with role synchronization, cutting sequential round-trips from 2 down to 1.
+     */
+    fun dashboardStream(
+        cookie: String,
+        cachedRoles: List<Role> = emptyList()
+    ): Flow<DashboardEvent> = channelFlow {
+        val startedKeys = mutableSetOf<Triple<Game, String, ApiRegion>>()
+        if (cachedRoles.isNotEmpty()) {
+            cachedRoles.forEach { role ->
+                startedKeys += Triple(role.game, role.uid, role.region)
+                launch {
+                    send(DashboardEvent.ItemUpdated(dashboardItem(cookie, role)))
+                }
+            }
+            val latestRoles = accounts(cookie)
+            send(DashboardEvent.RolesSynced(latestRoles))
+            latestRoles
+                .filter { Triple(it.game, it.uid, it.region) !in startedKeys }
+                .forEach { role ->
+                    launch {
+                        send(DashboardEvent.ItemUpdated(dashboardItem(cookie, role)))
+                    }
+                }
+        } else {
+            val latestRoles = accounts(cookie)
+            send(DashboardEvent.RolesSynced(latestRoles))
+            latestRoles.forEach { role ->
+                launch {
+                    send(DashboardEvent.ItemUpdated(dashboardItem(cookie, role)))
+                }
+            }
+        }
+    }
+
     suspend fun accounts(cookie: String): List<Role> = coroutineScope {
         listOf(ApiRegion.OVERSEAS, ApiRegion.CHINESE).map { region ->
             async {
@@ -145,7 +182,11 @@ class HoYoClient(
             role.region,
             mapOf("role_id" to role.uid, "server" to role.server)
         )
-        val note = when (role.game) {
+        return parseNote(role.game, data, System.currentTimeMillis())
+    }
+
+    internal fun parseNote(game: Game, data: JSONObject, fetchedAtEpochMs: Long): DailyNote {
+        val note = when (game) {
             Game.GENSHIN -> {
                 val tasks = data.optJSONObject("daily_task")
                 val done = tasks?.let { daily ->
@@ -172,34 +213,86 @@ class HoYoClient(
                     }
                 } ?: (data.optBoolean("is_extra_task_reward_received") ||
                     data.optBoolean("claimed_commission_reward"))
+
+                val details = buildList {
+                    add(
+                        Detail(
+                            "洞天宝銭",
+                            value(data, "current_home_coin", "current_realm_currency") + " / " +
+                                value(data, "max_home_coin", "max_realm_currency")
+                        )
+                    )
+                    val expCurrent = data.int("current_expedition_num")
+                    val expMax = data.int("max_expedition_num", "max_expeditions")
+                    val expeditions = data.optJSONArray("expeditions")
+                    var expDone = 0
+                    if (expeditions != null) {
+                        for (i in 0 until expeditions.length()) {
+                            if (expeditions.optJSONObject(i)?.optString("status").equals("Finished", ignoreCase = true)) {
+                                expDone++
+                            }
+                        }
+                    }
+                    add(Detail("探索派遣", if (expDone > 0) "$expCurrent / $expMax (完了 $expDone)" else "$expCurrent / $expMax"))
+
+                    val discountLimit = data.int("resin_discount_num_limit")
+                    if (discountLimit > 0) {
+                        add(Detail("週ボス割引", "残 ${data.int("remain_resin_discount_num")} / $discountLimit"))
+                    }
+                    val transformer = data.optJSONObject("transformer")
+                    if (transformer != null && transformer.optBoolean("obtained")) {
+                        val rt = transformer.optJSONObject("recovery_time")
+                        val status = if (rt?.optBoolean("reached") == true) {
+                            "使用可能"
+                        } else {
+                            val d = rt?.optInt("Day", 0) ?: 0
+                            val h = rt?.optInt("Hour", 0) ?: 0
+                            if (d > 0) "あと${d}日${h}時間" else "あと${h}時間"
+                        }
+                        add(Detail("参量物質変化器", status))
+                    }
+                }
+
                 DailyNote(
                     Progress(data.int("current_resin"), data.int("max_resin")),
                     data.long("resin_recovery_time", "remaining_resin_recovery_time"),
                     Progress(done, total),
                     done >= total && claimed,
-                    listOf(
-                        Detail(
-                            "洞天宝銭",
-                            value(data, "current_home_coin", "current_realm_currency") + " / " +
-                                value(data, "max_home_coin", "max_realm_currency")
-                        ),
-                        Detail(
-                            "派遣",
-                            data.int("current_expedition_num").toString() + " / " +
-                                data.int("max_expedition_num", "max_expeditions")
-                        )
-                    )
+                    details,
+                    fetchedAtEpochMs = fetchedAtEpochMs
                 )
             }
             Game.STAR_RAIL -> {
                 val train = data.int("current_train_score")
                 val maxTrain = data.int("max_train_score")
+                val details = buildList {
+                    add(Detail("予備開拓力", data.int("current_reserve_stamina").toString()))
+                    val expMax = data.int("total_expedition_num")
+                    if (expMax > 0) {
+                        val expCur = data.int("accepted_epedition_num", "accepted_expedition_num")
+                        val expeditions = data.optJSONArray("expeditions")
+                        var expDone = 0
+                        if (expeditions != null) {
+                            for (i in 0 until expeditions.length()) {
+                                if (expeditions.optJSONObject(i)?.optString("status").equals("Finished", ignoreCase = true)) {
+                                    expDone++
+                                }
+                            }
+                        }
+                        add(Detail("依頼派遣", if (expDone > 0) "$expCur / $expMax (完了 $expDone)" else "$expCur / $expMax"))
+                    }
+                    val rogueMax = data.int("max_rogue_score")
+                    if (rogueMax > 0) add(Detail("模擬宇宙", "${data.int("current_rogue_score")} / $rogueMax"))
+                    val weeklyMax = data.int("weekly_cocoon_limit")
+                    if (weeklyMax > 0) add(Detail("歴戦余韻", "残 ${data.int("weekly_cocoon_cnt")} / $weeklyMax"))
+                }
                 DailyNote(
                     Progress(data.int("current_stamina"), data.int("max_stamina")),
                     data.long("stamina_recover_time"),
                     Progress(train, maxTrain),
                     maxTrain > 0 && train >= maxTrain,
-                    listOf(Detail("予備開拓力", data.int("current_reserve_stamina").toString()))
+                    details,
+                    fetchedAtEpochMs = fetchedAtEpochMs
                 )
             }
             Game.ZZZ -> {
@@ -217,20 +310,35 @@ class HoYoClient(
                 val store = data.optString("video_store_state").ifBlank {
                     data.optJSONObject("vhs_sale")?.optString("sale_state").orEmpty()
                 }
+                val details = buildList {
+                    add(Detail("スクラッチ", if (scratched) "完了" else "未完了"))
+                    add(
+                        Detail(
+                            "ビデオ屋",
+                            when (store) {
+                                "SaleStateDone" -> "決算可能"
+                                "SaleStateNo" -> "開店前"
+                                "SaleStateDoing" -> "営業中"
+                                else -> "状況不明"
+                            }
+                        )
+                    )
+                    data.optJSONObject("weekly_task")?.let { wt ->
+                        val max = wt.int("max_point")
+                        if (max > 0) add(Detail("リドゥ週報", "${wt.int("cur_point")} / $max"))
+                    }
+                    data.optJSONObject("bounty_commission")?.let { bc ->
+                        val total = bc.int("total")
+                        if (total > 0) add(Detail("懸賞依頼", "${bc.int("num")} / $total"))
+                    }
+                }
                 DailyNote(
                     Progress(progress.int("current"), progress.int("max")),
                     battery.long("restore", "seconds_till_full") ?: progress.long("restore", "seconds_till_full"),
                     Progress(score, maxScore),
                     maxScore > 0 && score >= maxScore,
-                    listOf(
-                        Detail("スクラッチ", if (scratched) "完了" else "未完了"),
-                        Detail("ビデオ屋", when (store) {
-                            "SaleStateDone" -> "売上を受取可能"
-                            "SaleStateNo" -> "開店前"
-                            "SaleStateDoing" -> "営業中"
-                            else -> "状況不明"
-                        })
-                    )
+                    details,
+                    fetchedAtEpochMs = fetchedAtEpochMs
                 )
             }
             Game.HONKAI -> {
@@ -249,7 +357,8 @@ class HoYoClient(
                         Detail("超弦空間", ultra.int("group_level").toString() + " · " + ultra.int("challenge_score")),
                         Detail("記憶戦場", arena.int("cur_reward").toString() + " / " + arena.int("max_reward")),
                         Detail("往世楽土", godWar.int("cur_reward").toString() + " / " + godWar.int("max_reward"))
-                    )
+                    ),
+                    fetchedAtEpochMs = fetchedAtEpochMs
                 )
             }
             Game.TOT -> error("unsupported")
@@ -282,46 +391,38 @@ class HoYoClient(
         cookie: String,
         region: ApiRegion,
         params: Map<String, String> = emptyMap()
-    ): JSONObject = withContext(Dispatchers.IO) {
+    ): JSONObject {
         val url = ApiUrlComposer.compose(baseUrl, "", params)
-        val connection = (url.openConnection() as HttpURLConnection).apply {
-            connectTimeout = 15_000
-            readTimeout = 20_000
-            requestMethod = "GET"
-            instanceFollowRedirects = false
-            setRequestProperty("Cookie", cookie)
-            setRequestProperty(
-                "User-Agent",
-                "Mozilla/5.0 (Linux; Android 16) AppleWebKit/537.36 Chrome/130.0 Mobile Safari/537.36"
-            )
-            setRequestProperty(
-                "Referer",
-                if (region == ApiRegion.CHINESE) "https://bbs.mihoyo.com/" else "https://www.hoyolab.com/"
-            )
-            setRequestProperty("Accept", "application/json")
-            setRequestProperty("x-rpc-language", language)
-            setRequestProperty("x-rpc-lang", language)
-            setRequestProperty("x-rpc-client_type", "5")
-            setRequestProperty("x-rpc-app_version", if (region == ApiRegion.CHINESE) "2.11.1" else "1.5.0")
-            setRequestProperty("DS", dynamicSecret(region, params))
+        val ds = if (region == ApiRegion.OVERSEAS) {
+            HttpEngine.overseasDynamicSecret()
+        } else {
+            HttpEngine.chineseDynamicSecret("", params)
         }
-        try {
-            val status = connection.responseCode
-            val payload = (if (status in 200..299) connection.inputStream else connection.errorStream)
-                ?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
-            if (status !in 200..299) throw HoYoApiException("HTTP $status", httpStatus = status)
-            val root = JSONObject(payload)
-            mergeSetCookies(cookie, connection.headerFields)
-            val code = root.optInt("retcode", root.optInt("code", 0))
-            if (code != 0) {
-                throw HoYoApiException(
-                    root.optString("message").ifBlank { "通信エラー" } + " ($code)", code
-                )
-            }
-            root.optJSONObject("data") ?: JSONObject()
-        } finally {
-            connection.disconnect()
+        val response = HttpEngine.execute(
+            url = url.toString(),
+            method = "GET",
+            headers = mapOf(
+                "Cookie" to cookie,
+                "User-Agent" to HttpEngine.USER_AGENT,
+                "Referer" to if (region == ApiRegion.CHINESE) "https://bbs.mihoyo.com/" else "https://www.hoyolab.com/",
+                "Accept" to "application/json",
+                "x-rpc-language" to language,
+                "x-rpc-lang" to language,
+                "x-rpc-client_type" to "5",
+                "x-rpc-app_version" to if (region == ApiRegion.CHINESE) "2.11.1" else "1.5.0",
+                "DS" to ds
+            )
+        )
+        if (response.code !in 200..299) throw HoYoApiException("HTTP ${response.code}", httpStatus = response.code)
+        val root = JSONObject(response.body)
+        mergeSetCookies(cookie, response.headers)
+        val code = root.optInt("retcode", root.optInt("code", 0))
+        if (code != 0) {
+            throw HoYoApiException(
+                root.optString("message").ifBlank { "通信エラー" } + " ($code)", code
+            )
         }
+        return root.optJSONObject("data") ?: JSONObject()
     }
 
     private fun mergeSetCookies(cookie: String, headers: Map<String?, List<String>>?) {

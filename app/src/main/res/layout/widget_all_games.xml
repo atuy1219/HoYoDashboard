@@ -1,0 +1,273 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_bg_dark"
+    android:orientation="vertical"
+    android:padding="12dp">
+
+    <!-- Header -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingBottom="8dp">
+
+        <TextView
+            android:id="@+id/widget_title"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:text="HoYoDashboard"
+            android:textColor="#F3F6FC"
+            android:textSize="13sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/widget_updated"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:paddingEnd="8dp"
+            android:text="14:30"
+            android:textColor="#9BA7C0"
+            android:textSize="11sp" />
+
+        <ImageButton
+            android:id="@+id/widget_refresh_btn"
+            android:layout_width="28dp"
+            android:layout_height="28dp"
+            android:background="@drawable/widget_item_bg"
+            android:contentDescription="更新"
+            android:padding="5dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/ic_widget_refresh" />
+    </LinearLayout>
+
+    <!-- Empty / Login prompt -->
+    <TextView
+        android:id="@+id/widget_empty_text"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:gravity="center"
+        android:text="タップしてHoYoLABにログイン"
+        android:textColor="#9BA7C0"
+        android:textSize="12sp"
+        android:visibility="gone" />
+
+    <!-- Slot 1 (Genshin / Game 1) -->
+    <LinearLayout
+        android:id="@+id/slot_1"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_marginBottom="6dp"
+        android:layout_weight="1"
+        android:background="@drawable/widget_item_bg"
+        android:gravity="center_vertical"
+        android:orientation="vertical"
+        android:paddingHorizontal="10dp"
+        android:paddingVertical="6dp">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/slot_1_game"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="原神"
+                android:textColor="#E9C46A"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/slot_1_daily"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:paddingStart="6dp"
+                android:text="✓ デイリー完了"
+                android:textColor="#34D399"
+                android:textSize="10sp" />
+
+            <TextView
+                android:id="@+id/slot_1_eta"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:ellipsize="end"
+                android:gravity="end"
+                android:maxLines="1"
+                android:paddingEnd="8dp"
+                android:text="残 4時間10分"
+                android:textColor="#9BA7C0"
+                android:textSize="10sp" />
+
+            <TextView
+                android:id="@+id/slot_1_value"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="168/200"
+                android:textColor="#F3F6FC"
+                android:textSize="13sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <ProgressBar
+            android:id="@+id/slot_1_progress"
+            style="?android:attr/progressBarStyleHorizontal"
+            android:layout_width="match_parent"
+            android:layout_height="5dp"
+            android:layout_marginTop="5dp"
+            android:max="100"
+            android:progress="84"
+            android:progressDrawable="@drawable/widget_progress_bar" />
+    </LinearLayout>
+
+    <!-- Slot 2 (Star Rail / Game 2) -->
+    <LinearLayout
+        android:id="@+id/slot_2"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_marginBottom="6dp"
+        android:layout_weight="1"
+        android:background="@drawable/widget_item_bg"
+        android:gravity="center_vertical"
+        android:orientation="vertical"
+        android:paddingHorizontal="10dp"
+        android:paddingVertical="6dp">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/slot_2_game"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="スタレ"
+                android:textColor="#8EA8FF"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/slot_2_daily"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:paddingStart="6dp"
+                android:text="500/500"
+                android:textColor="#34D399"
+                android:textSize="10sp" />
+
+            <TextView
+                android:id="@+id/slot_2_eta"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:ellipsize="end"
+                android:gravity="end"
+                android:maxLines="1"
+                android:paddingEnd="8dp"
+                android:text="残 6時間00分"
+                android:textColor="#9BA7C0"
+                android:textSize="10sp" />
+
+            <TextView
+                android:id="@+id/slot_2_value"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="240/300"
+                android:textColor="#F3F6FC"
+                android:textSize="13sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <ProgressBar
+            android:id="@+id/slot_2_progress"
+            style="?android:attr/progressBarStyleHorizontal"
+            android:layout_width="match_parent"
+            android:layout_height="5dp"
+            android:layout_marginTop="5dp"
+            android:max="100"
+            android:progress="80"
+            android:progressDrawable="@drawable/widget_progress_bar" />
+    </LinearLayout>
+
+    <!-- Slot 3 (ZZZ / Game 3) -->
+    <LinearLayout
+        android:id="@+id/slot_3"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:background="@drawable/widget_item_bg"
+        android:gravity="center_vertical"
+        android:orientation="vertical"
+        android:paddingHorizontal="10dp"
+        android:paddingVertical="6dp">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/slot_3_game"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="ゼンゼロ"
+                android:textColor="#C8F731"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/slot_3_daily"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:paddingStart="6dp"
+                android:text="400/400"
+                android:textColor="#34D399"
+                android:textSize="10sp" />
+
+            <TextView
+                android:id="@+id/slot_3_eta"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:ellipsize="end"
+                android:gravity="end"
+                android:maxLines="1"
+                android:paddingEnd="8dp"
+                android:text="残 2時間30分"
+                android:textColor="#9BA7C0"
+                android:textSize="10sp" />
+
+            <TextView
+                android:id="@+id/slot_3_value"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="215/240"
+                android:textColor="#F3F6FC"
+                android:textSize="13sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <ProgressBar
+            android:id="@+id/slot_3_progress"
+            style="?android:attr/progressBarStyleHorizontal"
+            android:layout_width="match_parent"
+            android:layout_height="5dp"
+            android:layout_marginTop="5dp"
+            android:max="100"
+            android:progress="90"
+            android:progressDrawable="@drawable/widget_progress_bar" />
+    </LinearLayout>
+</LinearLayout>

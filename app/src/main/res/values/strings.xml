@@ -1,0 +1,7 @@
+<resources>
+    <string name="app_name">HoYoDashboard</string>
+    <string name="widget_all_games_label">HoYoDashboard（全ゲーム一覧）</string>
+    <string name="widget_all_games_description">原神・スターレイル・ゼンゼロの樹脂・開拓力・バッテリーと回復予定を一覧表示します。</string>
+    <string name="widget_single_game_label">HoYoDashboard（個別ゲーム）</string>
+    <string name="widget_single_game_description">選んだ1タイトルのスタミナ残量・満タン時刻・デイリー状況を大きく表示します。</string>
+</resources>

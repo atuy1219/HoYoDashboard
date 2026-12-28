@@ -1,15 +1,14 @@
 package com.atuy.hoyodashboard.api
 
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.withPermit
 import org.json.JSONArray
 import org.json.JSONObject
-import java.net.HttpURLConnection
-import java.net.URI
-import java.net.URL
-import java.net.URLEncoder
-import java.security.MessageDigest
-import java.security.SecureRandom
 import java.util.Calendar
 
 enum class ApiRegion { OVERSEAS, CHINESE }
@@ -28,50 +27,112 @@ data class ApiAccount(
 class UpstreamApiClient(
     private val language: String = "ja-jp",
     private val transport: ApiTransport = ApiTransport(),
-    private val badges: BadgeSession = BadgeSession()
+    private val badges: BadgeSession = BadgeSession(),
+    private val cacheTtlMs: Long = 3 * 60 * 1000L
 ) {
+    private val cacheMutex = Mutex()
+    private val responseCache = object : LinkedHashMap<String, Pair<Long, String>>(64, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Pair<Long, String>>?): Boolean =
+            size > 96
+    }
+
     fun available(game: ApiGame): List<ApiMethod> =
         UpstreamCatalog.methods.filter { it.game == null || it.game == game }
+
+    suspend fun clearCache() {
+        cacheMutex.withLock { responseCache.clear() }
+    }
+
+    suspend fun getCached(
+        cookie: String,
+        account: ApiAccount,
+        methodName: String,
+        arguments: Map<String, String> = emptyMap()
+    ): JSONObject? {
+        val key = cacheKey(cookie, account, methodName, arguments)
+        val now = System.currentTimeMillis()
+        val cached = cacheMutex.withLock {
+            responseCache[key]?.takeIf { it.first > now }?.second
+        }
+        return cached?.let { JSONObject(it) }
+    }
 
     suspend fun call(
         cookie: String,
         account: ApiAccount,
         name: String,
-        arguments: Map<String, String> = emptyMap()
+        arguments: Map<String, String> = emptyMap(),
+        forceRefresh: Boolean = false
     ): JSONObject {
         val method = UpstreamCatalog.find(name)
-            ?: throw IllegalArgumentException("Unknown upstream method: " + name)
-        return call(cookie, account, method, arguments)
+            ?: throw IllegalArgumentException("Unknown upstream method: $name")
+        return call(cookie, account, method, arguments, forceRefresh)
     }
 
     suspend fun call(
         cookie: String,
         account: ApiAccount,
         method: ApiMethod,
-        arguments: Map<String, String> = emptyMap()
+        arguments: Map<String, String> = emptyMap(),
+        forceRefresh: Boolean = false
     ): JSONObject {
         require(method.readOnly) { "Write operations require a separate explicit API." }
         require(method.game == null || method.game == account.game) {
-            "Endpoint not supported for " + account.game
+            "Endpoint not supported for ${account.game}"
         }
-        if (method.name == "get_genshin_user" || method.name == "get_starrail_user") {
-            val index = call(cookie, account, method.copy(name = method.name + "_index"), arguments)
-            val other = if (method.name == "get_genshin_user") {
-                "get_genshin_characters"
-            } else "get_starrail_basic_info"
-            val details = call(cookie, account, other, arguments)
-            val combined = JSONObject(index.toString())
-            val keys = details.keys()
-            while (keys.hasNext()) {
-                val key = keys.next()
-                combined.put(key, details.opt(key))
+
+        val key = cacheKey(cookie, account, method.name, arguments)
+        if (!forceRefresh && cacheTtlMs > 0L) {
+            val now = System.currentTimeMillis()
+            val hit = cacheMutex.withLock {
+                responseCache[key]?.takeIf { it.first > now }?.second
             }
-            return combined
+            if (hit != null) return JSONObject(hit)
+        }
+
+        val result = executeCall(cookie, account, method, arguments, forceRefresh)
+        if (cacheTtlMs > 0L) {
+            val expiresAt = System.currentTimeMillis() + cacheTtlMs
+            cacheMutex.withLock {
+                responseCache[key] = expiresAt to result.toString()
+            }
+        }
+        return result
+    }
+
+    private suspend fun executeCall(
+        cookie: String,
+        account: ApiAccount,
+        method: ApiMethod,
+        arguments: Map<String, String>,
+        forceRefresh: Boolean
+    ): JSONObject {
+        if (method.name == "get_genshin_user" || method.name == "get_starrail_user") {
+            return coroutineScope {
+                val indexDeferred = async {
+                    call(cookie, account, method.copy(name = method.name + "_index"), arguments, forceRefresh)
+                }
+                val other = if (method.name == "get_genshin_user") {
+                    "get_genshin_characters"
+                } else "get_starrail_basic_info"
+                val detailsDeferred = async {
+                    call(cookie, account, other, arguments, forceRefresh)
+                }
+                val index = indexDeferred.await()
+                val details = detailsDeferred.await()
+                val combined = JSONObject(index.toString())
+                val keys = details.keys()
+                while (keys.hasNext()) {
+                    val key = keys.next()
+                    combined.put(key, details.opt(key))
+                }
+                combined
+            }
         }
         if (method.name == "get_genshin_detailed_characters" &&
             arguments["character_ids"].isNullOrBlank()
         ) {
-            val characters = call(cookie, account, "get_genshin_characters")
+            val characters = call(cookie, account, "get_genshin_characters", forceRefresh = forceRefresh)
             val rows = characters.optJSONArray("list") ?: JSONArray()
             val ids = JSONArray()
             for (i in 0 until rows.length()) {
@@ -81,31 +142,46 @@ class UpstreamApiClient(
             if (ids.length() == 0) return JSONObject().put("list", JSONArray())
             return call(
                 cookie, account, method.copy(name = "get_genshin_character_details_raw"),
-                arguments + ("character_ids" to ids.toString())
+                arguments + ("character_ids" to ids.toString()),
+                forceRefresh
             )
         }
         if (method.name == "get_zzz_agent_info" && arguments["id_list[]"].isNullOrBlank()) {
-            val agents = call(cookie, account, "get_zzz_agents")
+            val agents = call(cookie, account, "get_zzz_agents", forceRefresh = forceRefresh)
             val rows = agents.optJSONArray("avatar_list") ?: agents.optJSONArray("list") ?: JSONArray()
-            val details = JSONArray()
-            for (i in 0 until rows.length()) {
-                val id = rows.optJSONObject(i)?.optInt("id", 0) ?: 0
-                if (id <= 0) continue
-                val result = call(
-                    cookie, account, method.copy(name = "get_zzz_agent_info_raw"),
-                    arguments + ("id_list[]" to id.toString())
-                )
-                details.put(result.optJSONArray("avatar_list")?.optJSONObject(0) ?: result)
+            val ids = buildList {
+                for (i in 0 until rows.length()) {
+                    val id = rows.optJSONObject(i)?.optInt("id", 0) ?: 0
+                    if (id > 0) add(id)
+                }
             }
+            val permits = Semaphore(4)
+            val results = coroutineScope {
+                ids.map { id ->
+                    async {
+                        permits.withPermit {
+                            val result = call(
+                                cookie, account, method.copy(name = "get_zzz_agent_info_raw"),
+                                arguments + ("id_list[]" to id.toString()),
+                                forceRefresh
+                            )
+                            result.optJSONArray("avatar_list")?.optJSONObject(0) ?: result
+                        }
+                    }
+                }.awaitAll()
+            }
+            val details = JSONArray()
+            results.forEach { details.put(it) }
             return JSONObject().put("avatar_list", details)
         }
         if (method.name == "get_threshold_simulation" && arguments["void_front_id"].isNullOrBlank()) {
-            val brief = call(cookie, account, "get_threshold_simulation_brief")
+            val brief = call(cookie, account, "get_threshold_simulation_brief", forceRefresh = forceRefresh)
             val id = brief.optString("id").ifBlank { brief.optString("void_front_id") }
             if (id.isBlank()) return brief
             return call(
                 cookie, account, method.copy(name = "get_threshold_simulation_raw"),
-                arguments + ("void_front_id" to id)
+                arguments + ("void_front_id" to id),
+                forceRefresh
             )
         }
         val params = method.defaults.mapValues { (_, value) ->
@@ -115,7 +191,7 @@ class UpstreamApiClient(
         val missing = method.required.filter { key ->
             params[key].isNullOrBlank() || params[key]!!.startsWith("{")
         }
-        require(missing.isEmpty()) { "Missing parameters: " + missing.joinToString() }
+        require(missing.isEmpty()) { "Missing parameters: ${missing.joinToString()}" }
         if (method.authKeyRequired && params["authkey"].isNullOrBlank()) {
             throw IllegalArgumentException("A separate gacha authkey is required.")
         }
@@ -153,12 +229,29 @@ class UpstreamApiClient(
             params.putIfAbsent("lang", language)
         }
         if (method.scope == ApiScope.HSR_WARP) {
-            params["role_id"] = account.uid
-            params["server"] = account.server
+            params["uid"] = account.uid
+            params["region"] = account.server
             params["game_biz"] = if (account.region == ApiRegion.CHINESE) "hkrpg_cn" else "hkrpg_global"
+            params.putIfAbsent("lang", language)
         }
         if (method.scope == ApiScope.GACHA) {
-            params.putIfAbsent("lang", language)
+            params["authkey_ver"] = params["authkey_ver"].orEmpty().ifBlank { "1" }
+            params["authkey"]?.let { raw ->
+                GachaUrlParser.extractAuthkey(raw)?.let { params["authkey"] = it }
+            }
+            val shortLang = language.substringBefore('-').ifBlank { "ja" }
+            params.putIfAbsent("lang", shortLang)
+            params.putIfAbsent(
+                "game_biz",
+                when (account.game) {
+                    ApiGame.GENSHIN -> if (account.region == ApiRegion.CHINESE) "hk4e_cn" else "hk4e_global"
+                    ApiGame.STARRAIL -> if (account.region == ApiRegion.CHINESE) "hkrpg_cn" else "hkrpg_global"
+                    ApiGame.ZZZ -> if (account.region == ApiRegion.CHINESE) "nap_cn" else "nap_global"
+                    ApiGame.HONKAI -> if (account.region == ApiRegion.CHINESE) "bh3_cn" else "bh3_global"
+                    ApiGame.TOT -> if (account.region == ApiRegion.CHINESE) "nxx_cn" else "nxx_global"
+                }
+            )
+            params["gacha_type"]?.let { params.putIfAbsent("real_gacha_type", it) }
             params.putIfAbsent("size", "20")
             params.putIfAbsent("page", "1")
             params.putIfAbsent("end_id", "0")
@@ -215,6 +308,16 @@ class UpstreamApiClient(
         }
     }
 
+    private fun cacheKey(
+        cookie: String,
+        account: ApiAccount,
+        methodName: String,
+        arguments: Map<String, String>
+    ): String {
+        val sortedArgs = arguments.toSortedMap().entries.joinToString("&") { "${it.key}=${it.value}" }
+        return "${cookie.hashCode()}:${account.game}:${account.uid}:${account.server}:$methodName:$sortedArgs"
+    }
+
     private fun jsonBody(params: Map<String, String>): JSONObject = JSONObject().apply {
         for ((key, value) in params) {
             val parsed = if (key in setOf("avatar_list", "entry_page_ids", "character_ids")) {
@@ -248,7 +351,7 @@ class UpstreamApiClient(
                     else "https://sg-hk4e-api.hoyolab.com/event/ysledgeros"
                 ApiGame.STARRAIL -> if (cn) "https://api-takumi.mihoyo.com/event/srledger"
                     else "https://sg-public-api.hoyolab.com/event/srledger"
-                else -> throw UnsupportedOperationException("Ledger unsupported for " + game)
+                else -> throw UnsupportedOperationException("Ledger unsupported for $game")
             }
             ApiScope.ZZZ_LEDGER -> "https://sg-public-api.hoyolab.com/event/nap_ledger"
             ApiScope.CULTIVATE -> if (cn) "https://api-takumi.mihoyo.com/event/nap_cultivate_tool"
@@ -288,7 +391,7 @@ class UpstreamApiClient(
                     else "https://public-operation-hkrpg-sg.hoyoverse.com/common/gacha_record/api"
                 ApiGame.ZZZ -> if (cn) "https://public-operation-nap.mihoyo.com/common/gacha_record/api"
                     else "https://public-operation-nap-sg.hoyoverse.com/common/gacha_record/api"
-                else -> throw UnsupportedOperationException("Gacha unsupported for " + game)
+                else -> throw UnsupportedOperationException("Gacha unsupported for $game")
             }
             ApiScope.TRANSACTION -> if (cn) "https://hk4e-api.mihoyo.com/common/hk4e_self_help_query/User"
                 else "https://hk4e-api-os.hoyoverse.com/common/hk4e_self_help_query/User"
@@ -301,16 +404,13 @@ class UpstreamApiClient(
                 ApiGame.GENSHIN -> "https://sg-hk4e-api.hoyoverse.com/common/hk4e_global"
                 ApiGame.STARRAIL -> "https://sg-hkrpg-api.hoyoverse.com/common/hkrpg_global"
                 ApiGame.ZZZ -> "https://sg-announcement-static.hoyoverse.com/common/nap_global"
-                else -> throw UnsupportedOperationException("No announcements for " + game)
+                else -> throw UnsupportedOperationException("No announcements for $game")
             }
         }
     }
 }
 
 class ApiTransport {
-    private val random = SecureRandom()
-    private val userAgent = "Mozilla/5.0 (Linux; Android 16) AppleWebKit/537.36 Chrome/130.0 Mobile Safari/537.36"
-
     suspend fun send(
         base: String,
         endpoint: String,
@@ -321,77 +421,42 @@ class ApiTransport {
         params: Map<String, String>,
         body: JSONObject?,
         headers: Map<String, String> = emptyMap()
-    ): JSONObject = withContext(Dispatchers.IO) {
+    ): JSONObject {
         require(verb == "GET" || verb == "POST")
         val url = ApiUrlComposer.compose(base, endpoint, params)
-        val connection = (url.openConnection() as HttpURLConnection).apply {
-            requestMethod = verb
-            connectTimeout = 15000
-            readTimeout = 20000
-            instanceFollowRedirects = false
-            setRequestProperty("Cookie", cookie)
-            setRequestProperty("User-Agent", userAgent)
-            setRequestProperty("Referer", if (region == ApiRegion.CHINESE) "https://bbs.mihoyo.com/" else "https://www.hoyolab.com/")
-            setRequestProperty("Accept", "application/json")
-            setRequestProperty("x-rpc-language", language)
-            setRequestProperty("x-rpc-lang", language)
-            setRequestProperty("x-rpc-app_version", if (region == ApiRegion.CHINESE) "2.11.1" else "1.5.0")
-            setRequestProperty("x-rpc-client_type", "5")
-            setRequestProperty("DS", dynamicSecret(region, body, params))
-            headers.forEach { (name, value) -> setRequestProperty(name, value) }
-            if (body != null) {
-                doOutput = true
-                setRequestProperty("Content-Type", "application/json; charset=UTF-8")
-            }
-        }
-        try {
-            if (body != null) {
-                connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
-            }
-            val status = connection.responseCode
-            val payload = (if (status in 200..299) connection.inputStream else connection.errorStream)
-                ?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
-            if (status !in 200..299) throw HoYoApiException("HTTP " + status)
-            val response = JSONObject(payload)
-            val code = response.optInt("retcode", response.optInt("code", 0))
-            if (code != 0) {
-                throw HoYoApiException(response.optString("message").ifBlank { "API error " + code } + " (" + code + ")")
-            }
-            when (val result = response.opt("data")) {
-                is JSONObject -> result
-                is JSONArray -> JSONObject().put("list", result)
-                else -> response
-            }
-        } finally {
-            connection.disconnect()
-        }
-    }
-
-    private fun dynamicSecret(
-        region: ApiRegion,
-        body: JSONObject?,
-        params: Map<String, String>
-    ): String {
-        val timestamp = System.currentTimeMillis() / 1000
-        val salt: String
-        val nonce: String
-        val seed: String
-        if (region == ApiRegion.OVERSEAS) {
-            salt = "6s25p5ox5y14umn1p61aqyyvbvvl3lrt"
-            val alphabet = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
-            nonce = buildString { repeat(6) { append(alphabet[random.nextInt(alphabet.length)]) } }
-            seed = "salt=" + salt + "&t=" + timestamp + "&r=" + nonce
+        val ds = if (region == ApiRegion.OVERSEAS) {
+            HttpEngine.overseasDynamicSecret()
         } else {
-            salt = "xV8v4Qu54lUKrEYFZkJhB8cuOh9Asafs"
-            nonce = (100001 + random.nextInt(100000)).toString()
-            val query = params.toSortedMap().entries.joinToString("&") { it.key + "=" + it.value }
-            seed = "salt=" + salt + "&t=" + timestamp + "&r=" + nonce + "&b=" +
-                (body?.toString() ?: "") + "&q=" + query
+            HttpEngine.chineseDynamicSecret(body, params)
         }
-        val hash = MessageDigest.getInstance("MD5").digest(seed.toByteArray(Charsets.UTF_8))
-            .joinToString("") { "%02x".format(it.toInt() and 255) }
-        return timestamp.toString() + "," + nonce + "," + hash
+        val requestHeaders = buildMap {
+            put("Cookie", cookie)
+            put("User-Agent", HttpEngine.USER_AGENT)
+            put("Referer", if (region == ApiRegion.CHINESE) "https://bbs.mihoyo.com/" else "https://www.hoyolab.com/")
+            put("Accept", "application/json")
+            put("x-rpc-language", language)
+            put("x-rpc-lang", language)
+            put("x-rpc-app_version", if (region == ApiRegion.CHINESE) "2.11.1" else "1.5.0")
+            put("x-rpc-client_type", "5")
+            put("DS", ds)
+            putAll(headers)
+        }
+        val response = HttpEngine.execute(
+            url = url.toString(),
+            method = verb,
+            headers = requestHeaders,
+            jsonBody = body
+        )
+        if (response.code !in 200..299) throw HoYoApiException("HTTP ${response.code}")
+        val json = JSONObject(response.body)
+        val code = json.optInt("retcode", json.optInt("code", 0))
+        if (code != 0) {
+            throw HoYoApiException("${json.optString("message").ifBlank { "API error $code" }} ($code)")
+        }
+        return when (val result = json.opt("data")) {
+            is JSONObject -> result
+            is JSONArray -> JSONObject().put("list", result)
+            else -> json
+        }
     }
-
-    private fun encode(value: String): String = URLEncoder.encode(value, "UTF-8")
 }

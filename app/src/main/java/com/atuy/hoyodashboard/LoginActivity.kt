@@ -4,41 +4,152 @@ import android.app.Activity
 import android.os.Bundle
 import android.webkit.CookieManager
 import android.webkit.WebChromeClient
+import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import com.atuy.hoyodashboard.ui.theme.HoYoColors
+import com.atuy.hoyodashboard.ui.theme.HoYoTheme
 
 class LoginActivity : ComponentActivity() {
     private var browser: WebView? = null
+    private var loadProgress by mutableIntStateOf(0)
+    private var cookieDetected by mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+        )
         super.onCreate(savedInstanceState)
         val manager = CookieManager.getInstance()
         manager.setAcceptCookie(true)
+        cookieDetected = extractValidCookies() != null
+
         setContent {
-            MaterialTheme {
-                Column(Modifier.fillMaxSize().safeDrawingPadding()) {
-                    Row(Modifier.fillMaxWidth()) {
-                        TextButton(onClick = { finish() }) { Text("戻る") }
-                        Button(onClick = { finishLogin() }) { Text("連携する") }
+            HoYoTheme {
+                Column(
+                    Modifier
+                        .fillMaxSize()
+                        .background(HoYoColors.Background)
+                        .safeDrawingPadding()
+                ) {
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 8.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        IconButton(onClick = { finish() }) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                                contentDescription = "戻る",
+                                tint = HoYoColors.TextPrimary
+                            )
+                        }
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                "HoYoLAB ログイン",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = HoYoColors.TextPrimary
+                            )
+                            Text(
+                                if (cookieDetected) "ログインを検出しました" else "ログイン後に右上の「連携する」を押してください",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (cookieDetected) HoYoColors.Success else HoYoColors.TextSecondary
+                            )
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        Button(
+                            onClick = { finishLogin() },
+                            shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = if (cookieDetected) HoYoColors.Success else HoYoColors.BrandPrimary,
+                                contentColor = Color(0xFF0A1229)
+                            )
+                        ) {
+                            if (cookieDetected) {
+                                Icon(Icons.Rounded.CheckCircle, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(4.dp))
+                            }
+                            Text("連携する", fontWeight = FontWeight.Bold)
+                        }
                     }
-                    Text("HoYoLABにログイン後、連携するを押してください。", Modifier.padding(horizontal = 12.dp))
+
+                    if (loadProgress in 1..99) {
+                        LinearProgressIndicator(
+                            progress = { loadProgress / 100f },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(2.dp),
+                            color = HoYoColors.BrandPrimary,
+                            trackColor = Color.Transparent
+                        )
+                    }
+
+                    if (cookieDetected) {
+                        Surface(
+                            color = HoYoColors.SuccessBg,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    Icons.Rounded.CheckCircle,
+                                    contentDescription = null,
+                                    tint = HoYoColors.Success,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    "ログイン情報を検出済みです。「連携する」をタップして完了できます。",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = HoYoColors.TextPrimary
+                                )
+                            }
+                        }
+                    }
+
                     AndroidView(
                         factory = { context ->
                             WebView(context).also { view ->
@@ -47,31 +158,48 @@ class LoginActivity : ComponentActivity() {
                                 view.settings.domStorageEnabled = true
                                 view.settings.allowFileAccess = false
                                 view.settings.allowContentAccess = false
-                                view.settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
-                                view.webChromeClient = WebChromeClient()
-                                view.webViewClient = WebViewClient()
+                                view.settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+                                view.webChromeClient = object : WebChromeClient() {
+                                    override fun onProgressChanged(view: WebView?, newProgress: Int) {
+                                        loadProgress = newProgress
+                                        if (newProgress >= 80) {
+                                            cookieDetected = extractValidCookies() != null
+                                        }
+                                    }
+                                }
+                                view.webViewClient = object : WebViewClient() {
+                                    override fun onPageFinished(view: WebView?, url: String?) {
+                                        super.onPageFinished(view, url)
+                                        cookieDetected = extractValidCookies() != null
+                                    }
+                                }
                                 manager.setAcceptThirdPartyCookies(view, true)
                                 view.loadUrl("https://www.hoyolab.com/")
                             }
                         },
-                        modifier = Modifier.weight(1f).fillMaxWidth()
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
                     )
                 }
             }
         }
     }
 
-    private fun finishLogin() {
+    private fun extractValidCookies(): String? {
         val manager = CookieManager.getInstance()
-        manager.flush()
         val allowed = setOf(
             "ltuid", "ltoken", "ltuid_v2", "ltoken_v2", "ltmid_v2",
             "account_id", "account_id_v2", "account_mid_v2", "cookie_token", "cookie_token_v2"
         )
         val cookies = linkedMapOf<String, String>()
         listOf(
-            "https://www.hoyolab.com", "https://hoyolab.com",
-            "https://account.hoyoverse.com", "https://api-os-takumi.mihoyo.com"
+            "https://www.hoyolab.com",
+            "https://hoyolab.com",
+            "https://act.hoyolab.com",
+            "https://account.hoyoverse.com",
+            "https://api-account-os.hoyoverse.com",
+            "https://api-os-takumi.mihoyo.com"
         ).forEach { site ->
             manager.getCookie(site)?.split(';')?.forEach { part ->
                 val separator = part.indexOf('=')
@@ -84,11 +212,18 @@ class LoginActivity : ComponentActivity() {
         }
         val valid = (cookies.containsKey("ltuid_v2") && cookies.containsKey("ltoken_v2")) ||
             (cookies.containsKey("ltuid") && cookies.containsKey("ltoken"))
-        if (!valid) {
+        if (!valid) return null
+        return cookies.entries.joinToString("; ") { "${it.key}=${it.value}" }
+    }
+
+    private fun finishLogin() {
+        CookieManager.getInstance().flush()
+        val cookieHeader = extractValidCookies()
+        if (cookieHeader == null) {
             Toast.makeText(this, "HoYoLABにログインしてください", Toast.LENGTH_LONG).show()
             return
         }
-        SecureCookieStore.save(this, cookies.entries.joinToString("; ") { it.key + "=" + it.value })
+        SecureCookieStore.save(this, cookieHeader)
         setResult(Activity.RESULT_OK)
         finish()
     }

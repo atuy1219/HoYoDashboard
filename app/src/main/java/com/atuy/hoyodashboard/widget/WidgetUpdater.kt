@@ -1,0 +1,350 @@
+package com.atuy.hoyodashboard.widget
+
+import android.app.PendingIntent
+import android.appwidget.AppWidgetManager
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.graphics.Color
+import android.view.View
+import android.widget.RemoteViews
+import com.atuy.hoyodashboard.MainActivity
+import com.atuy.hoyodashboard.R
+import com.atuy.hoyodashboard.SecureCookieStore
+import com.atuy.hoyodashboard.api.DashboardItem
+import com.atuy.hoyodashboard.api.Game
+import com.atuy.hoyodashboard.data.DashboardCache
+import com.atuy.hoyodashboard.ui.TimeFormatters
+import kotlin.math.roundToInt
+
+object WidgetUpdater {
+    const val ACTION_REFRESH_WIDGETS = "com.atuy.hoyodashboard.action.REFRESH_WIDGETS"
+    const val EXTRA_GAME = "extra_game"
+    const val EXTRA_UID = "extra_uid"
+
+    private const val PREF_NAME = "hoyo_widget_prefs"
+    private const val KEY_GAME_PREFIX = "single_game_"
+
+    fun saveGameForWidget(context: Context, appWidgetId: Int, game: Game) {
+        context.applicationContext
+            .getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_GAME_PREFIX + appWidgetId, game.name)
+            .apply()
+    }
+
+    fun getGameForWidget(context: Context, appWidgetId: Int): Game {
+        val raw = context.applicationContext
+            .getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+            .getString(KEY_GAME_PREFIX + appWidgetId, null)
+        return raw?.let { runCatching { Game.valueOf(it) }.getOrNull() } ?: Game.GENSHIN
+    }
+
+    fun deleteWidgetConfig(context: Context, appWidgetId: Int) {
+        context.applicationContext
+            .getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .remove(KEY_GAME_PREFIX + appWidgetId)
+            .apply()
+    }
+
+    fun hasAnyWidgets(context: Context): Boolean {
+        val manager = AppWidgetManager.getInstance(context.applicationContext)
+        val allIds = manager.getAppWidgetIds(ComponentName(context, HoYoAllGamesWidgetProvider::class.java))
+        val singleIds = manager.getAppWidgetIds(ComponentName(context, HoYoSingleGameWidgetProvider::class.java))
+        return allIds.isNotEmpty() || singleIds.isNotEmpty()
+    }
+
+    fun canPinWidget(context: Context): Boolean {
+        return AppWidgetManager.getInstance(context).isRequestPinAppWidgetSupported
+    }
+
+    fun requestPinAllGamesWidget(context: Context): Boolean {
+        val manager = AppWidgetManager.getInstance(context)
+        if (!manager.isRequestPinAppWidgetSupported) return false
+        val provider = ComponentName(context, HoYoAllGamesWidgetProvider::class.java)
+        return manager.requestPinAppWidget(provider, null, null)
+    }
+
+    fun requestPinSingleGameWidget(context: Context): Boolean {
+        val manager = AppWidgetManager.getInstance(context)
+        if (!manager.isRequestPinAppWidgetSupported) return false
+        val provider = ComponentName(context, HoYoSingleGameWidgetProvider::class.java)
+        return manager.requestPinAppWidget(provider, null, null)
+    }
+
+    fun updateAll(context: Context, syncing: Boolean = false) {
+        val appContext = context.applicationContext
+        val manager = AppWidgetManager.getInstance(appContext)
+
+        val allIds = manager.getAppWidgetIds(ComponentName(appContext, HoYoAllGamesWidgetProvider::class.java))
+        if (allIds.isNotEmpty()) {
+            updateAllGamesWidgets(appContext, manager, allIds, syncing)
+        }
+
+        val singleIds = manager.getAppWidgetIds(ComponentName(appContext, HoYoSingleGameWidgetProvider::class.java))
+        if (singleIds.isNotEmpty()) {
+            updateSingleGameWidgets(appContext, manager, singleIds, syncing)
+        }
+    }
+
+    fun updateAllGamesWidgets(
+        context: Context,
+        manager: AppWidgetManager,
+        appWidgetIds: IntArray,
+        syncing: Boolean = false
+    ) {
+        val nowMs = System.currentTimeMillis()
+        val linked = SecureCookieStore.isLinked(context)
+        val cached = if (linked) DashboardCache.read(context) else null
+        val items = cached?.items?.map { it.estimatedAt(nowMs) }.orEmpty()
+
+        val slotIds = listOf(
+            SlotIds(R.id.slot_1, R.id.slot_1_game, R.id.slot_1_daily, R.id.slot_1_eta, R.id.slot_1_value, R.id.slot_1_progress),
+            SlotIds(R.id.slot_2, R.id.slot_2_game, R.id.slot_2_daily, R.id.slot_2_eta, R.id.slot_2_value, R.id.slot_2_progress),
+            SlotIds(R.id.slot_3, R.id.slot_3_game, R.id.slot_3_daily, R.id.slot_3_eta, R.id.slot_3_value, R.id.slot_3_progress)
+        )
+
+        appWidgetIds.forEach { widgetId ->
+            val views = RemoteViews(context.packageName, R.layout.widget_all_games)
+            views.setOnClickPendingIntent(R.id.widget_root, openAppPendingIntent(context, widgetId * 10, null, null))
+            views.setOnClickPendingIntent(
+                R.id.widget_refresh_btn,
+                refreshPendingIntent(context, HoYoAllGamesWidgetProvider::class.java, widgetId)
+            )
+            views.setTextViewText(
+                R.id.widget_updated,
+                if (syncing) "同期中..." else TimeFormatters.formatShortClock(cached?.updatedAtEpochMs)
+            )
+
+            if (!linked || items.isEmpty()) {
+                views.setViewVisibility(R.id.widget_empty_text, View.VISIBLE)
+                views.setTextViewText(
+                    R.id.widget_empty_text,
+                    if (!linked) "タップしてHoYoLABにログイン" else if (syncing) "データを取得中..." else "タップしてデータを更新"
+                )
+                slotIds.forEach { views.setViewVisibility(it.container, View.GONE) }
+            } else {
+                views.setViewVisibility(R.id.widget_empty_text, View.GONE)
+                slotIds.forEachIndexed { index, slot ->
+                    val item = items.getOrNull(index)
+                    if (item == null) {
+                        views.setViewVisibility(slot.container, View.GONE)
+                    } else {
+                        views.setViewVisibility(slot.container, View.VISIBLE)
+                        bindSlot(context, views, slot, item, nowMs, widgetId * 10 + index + 1)
+                    }
+                }
+            }
+            manager.updateAppWidget(widgetId, views)
+        }
+    }
+
+    fun updateSingleGameWidgets(
+        context: Context,
+        manager: AppWidgetManager,
+        appWidgetIds: IntArray,
+        syncing: Boolean = false
+    ) {
+        val nowMs = System.currentTimeMillis()
+        val linked = SecureCookieStore.isLinked(context)
+        val cached = if (linked) DashboardCache.read(context) else null
+        val items = cached?.items?.map { it.estimatedAt(nowMs) }.orEmpty()
+
+        appWidgetIds.forEach { widgetId ->
+            val targetGame = getGameForWidget(context, widgetId)
+            val item = items.firstOrNull { it.role.game == targetGame }
+            val views = RemoteViews(context.packageName, R.layout.widget_single_game)
+
+            views.setOnClickPendingIntent(
+                R.id.single_widget_root,
+                openAppPendingIntent(context, 10000 + widgetId, targetGame, item?.role?.uid)
+            )
+            views.setOnClickPendingIntent(
+                R.id.single_refresh_btn,
+                refreshPendingIntent(context, HoYoSingleGameWidgetProvider::class.java, 20000 + widgetId)
+            )
+            views.setTextViewText(R.id.single_game_title, targetGame.label)
+            views.setTextColor(R.id.single_game_title, gameAccentColor(targetGame))
+            views.setTextViewText(R.id.single_resource_label, targetGame.resource)
+            views.setTextViewText(
+                R.id.single_footer_right,
+                if (syncing) "同期中" else TimeFormatters.formatShortClock(cached?.updatedAtEpochMs)
+            )
+
+            val note = item?.note
+            if (!linked) {
+                views.setTextViewText(R.id.single_value_current, "--")
+                views.setTextViewText(R.id.single_value_max, "")
+                views.setProgressBar(R.id.single_progress, 100, 0, false)
+                views.setTextViewText(R.id.single_eta, "タップしてログイン")
+                views.setTextViewText(R.id.single_footer_left, "未連携")
+                views.setTextColor(R.id.single_footer_left, Color.parseColor("#9BA7C0"))
+            } else if (note == null) {
+                views.setTextViewText(R.id.single_value_current, "--")
+                views.setTextViewText(R.id.single_value_max, "")
+                views.setProgressBar(R.id.single_progress, 100, 0, false)
+                views.setTextViewText(R.id.single_eta, item?.error ?: "データ未取得")
+                views.setTextViewText(R.id.single_footer_left, "タップして更新")
+                views.setTextColor(R.id.single_footer_left, Color.parseColor("#9BA7C0"))
+            } else {
+                val isFull = note.resource.maximum > 0 && note.resource.current >= note.resource.maximum
+                val isNear = !isFull && note.resource.fraction >= 0.85f
+                views.setTextViewText(R.id.single_value_current, note.resource.current.toString())
+                views.setTextColor(
+                    R.id.single_value_current,
+                    when {
+                        isFull -> Color.parseColor("#F87171")
+                        isNear -> Color.parseColor("#FBBF24")
+                        else -> Color.parseColor("#F3F6FC")
+                    }
+                )
+                views.setTextViewText(R.id.single_value_max, "/ ${note.resource.maximum}")
+                views.setProgressBar(R.id.single_progress, 100, (note.resource.fraction * 100f).roundToInt(), false)
+
+                val remaining = note.secondsUntilFull
+                val etaText = when {
+                    isFull || (remaining != null && remaining <= 0L) -> "満タン!"
+                    remaining != null -> {
+                        val fullAt = note.fullAtEpochMs(nowMs)
+                        val dur = "残 ${TimeFormatters.formatRemainingDuration(remaining)}"
+                        if (fullAt != null) "$dur · ${TimeFormatters.formatFullClockTime(fullAt, nowMs)}" else dur
+                    }
+                    else -> ""
+                }
+                views.setTextViewText(R.id.single_eta, etaText)
+                views.setTextColor(
+                    R.id.single_eta,
+                    if (isFull) Color.parseColor("#F87171") else Color.parseColor("#9BA7C0")
+                )
+
+                val dailyText = note.daily?.let { d ->
+                    if (note.dailyCompleted == true) "デイリー ${d.current}/${d.maximum} ✓"
+                    else "デイリー ${d.current}/${d.maximum}"
+                } ?: note.details.firstOrNull()?.let { "${it.name} ${it.value}" } ?: ""
+                views.setTextViewText(R.id.single_footer_left, dailyText)
+                views.setTextColor(
+                    R.id.single_footer_left,
+                    if (note.dailyCompleted == true) Color.parseColor("#34D399") else Color.parseColor("#DCE4F7")
+                )
+            }
+
+            manager.updateAppWidget(widgetId, views)
+        }
+    }
+
+    private fun bindSlot(
+        context: Context,
+        views: RemoteViews,
+        slot: SlotIds,
+        item: DashboardItem,
+        nowMs: Long,
+        requestCode: Int
+    ) {
+        val game = item.role.game
+        views.setOnClickPendingIntent(
+            slot.container,
+            openAppPendingIntent(context, requestCode, game, item.role.uid)
+        )
+        views.setTextViewText(slot.game, game.shortLabel)
+        views.setTextColor(slot.game, gameAccentColor(game))
+
+        val note = item.note
+        if (note == null) {
+            views.setTextViewText(slot.daily, "")
+            views.setTextViewText(slot.eta, item.error ?: "取得失敗")
+            views.setTextViewText(slot.value, "--")
+            views.setProgressBar(slot.progress, 100, 0, false)
+            return
+        }
+
+        val isFull = note.resource.maximum > 0 && note.resource.current >= note.resource.maximum
+        val isNear = !isFull && note.resource.fraction >= 0.85f
+
+        val dailyText = note.daily?.let { d ->
+            if (note.dailyCompleted == true) "✓ 完了" else "${d.current}/${d.maximum}"
+        } ?: ""
+        views.setTextViewText(slot.daily, dailyText)
+        views.setTextColor(
+            slot.daily,
+            if (note.dailyCompleted == true) Color.parseColor("#34D399") else Color.parseColor("#9BA7C0")
+        )
+
+        val remaining = note.secondsUntilFull
+        val etaText = when {
+            isFull || (remaining != null && remaining <= 0L) -> "満タン!"
+            remaining != null -> "残 ${TimeFormatters.formatRemainingDuration(remaining)}"
+            else -> ""
+        }
+        views.setTextViewText(slot.eta, etaText)
+        views.setTextColor(
+            slot.eta,
+            when {
+                isFull -> Color.parseColor("#F87171")
+                isNear -> Color.parseColor("#FBBF24")
+                else -> Color.parseColor("#9BA7C0")
+            }
+        )
+
+        views.setTextViewText(slot.value, "${note.resource.current}/${note.resource.maximum}")
+        views.setTextColor(
+            slot.value,
+            when {
+                isFull -> Color.parseColor("#F87171")
+                isNear -> Color.parseColor("#FBBF24")
+                else -> Color.parseColor("#F3F6FC")
+            }
+        )
+        views.setProgressBar(slot.progress, 100, (note.resource.fraction * 100f).roundToInt(), false)
+    }
+
+    private fun openAppPendingIntent(
+        context: Context,
+        requestCode: Int,
+        game: Game?,
+        uid: String?
+    ): PendingIntent {
+        val intent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+            if (game != null) putExtra(EXTRA_GAME, game.name)
+            if (uid != null) putExtra(EXTRA_UID, uid)
+        }
+        return PendingIntent.getActivity(
+            context,
+            requestCode,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+    }
+
+    private fun refreshPendingIntent(
+        context: Context,
+        receiverClass: Class<*>,
+        requestCode: Int
+    ): PendingIntent {
+        val intent = Intent(context, receiverClass).apply {
+            action = ACTION_REFRESH_WIDGETS
+        }
+        return PendingIntent.getBroadcast(
+            context,
+            requestCode,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+    }
+
+    private fun gameAccentColor(game: Game): Int = when (game) {
+        Game.GENSHIN -> Color.parseColor("#E9C46A")
+        Game.STAR_RAIL -> Color.parseColor("#8EA8FF")
+        Game.ZZZ -> Color.parseColor("#C8F731")
+    }
+
+    private data class SlotIds(
+        val container: Int,
+        val game: Int,
+        val daily: Int,
+        val eta: Int,
+        val value: Int,
+        val progress: Int
+    )
+}

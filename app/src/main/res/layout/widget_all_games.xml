@@ -3,9 +3,9 @@
     android:id="@+id/widget_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@drawable/widget_bg_dark"
+    android:background="@drawable/widget_surface_bg"
     android:orientation="vertical"
-    android:padding="12dp">
+    android:padding="14dp">
 
     <!-- Header -->
     <LinearLayout
@@ -23,8 +23,8 @@
             android:ellipsize="end"
             android:maxLines="1"
             android:text="HoYoDashboard"
-            android:textColor="#F3F6FC"
-            android:textSize="13sp"
+            android:textColor="@color/widget_on_surface"
+            android:textSize="14sp"
             android:textStyle="bold" />
 
         <TextView
@@ -33,16 +33,16 @@
             android:layout_height="wrap_content"
             android:paddingEnd="8dp"
             android:text="14:30"
-            android:textColor="#9BA7C0"
+            android:textColor="@color/widget_on_surface_variant"
             android:textSize="11sp" />
 
         <ImageButton
             android:id="@+id/widget_refresh_btn"
-            android:layout_width="28dp"
-            android:layout_height="28dp"
-            android:background="@drawable/widget_item_bg"
+            android:layout_width="32dp"
+            android:layout_height="32dp"
+            android:background="@drawable/widget_icon_button_bg"
             android:contentDescription="更新"
-            android:padding="5dp"
+            android:padding="6dp"
             android:scaleType="fitCenter"
             android:src="@drawable/ic_widget_refresh" />
     </LinearLayout>
@@ -55,7 +55,7 @@
         android:layout_weight="1"
         android:gravity="center"
         android:text="タップしてHoYoLABにログイン"
-        android:textColor="#9BA7C0"
+        android:textColor="@color/widget_on_surface_variant"
         android:textSize="12sp"
         android:visibility="gone" />
 
@@ -69,7 +69,7 @@
         android:background="@drawable/widget_item_bg"
         android:gravity="center_vertical"
         android:orientation="vertical"
-        android:paddingHorizontal="10dp"
+        android:paddingHorizontal="12dp"
         android:paddingVertical="6dp">
 
         <LinearLayout
@@ -83,7 +83,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="原神"
-                android:textColor="#E9C46A"
+                android:textColor="@color/widget_primary"
                 android:textSize="12sp"
                 android:textStyle="bold" />
 
@@ -92,9 +92,9 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:paddingStart="6dp"
-                android:text="✓ デイリー完了"
-                android:textColor="#34D399"
-                android:textSize="10sp" />
+                android:text="✓ 完了"
+                android:textColor="@color/widget_primary"
+                android:textSize="11sp" />
 
             <TextView
                 android:id="@+id/slot_1_eta"
@@ -106,15 +106,15 @@
                 android:maxLines="1"
                 android:paddingEnd="8dp"
                 android:text="残 4時間10分"
-                android:textColor="#9BA7C0"
-                android:textSize="10sp" />
+                android:textColor="@color/widget_on_surface_variant"
+                android:textSize="11sp" />
 
             <TextView
                 android:id="@+id/slot_1_value"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="168/200"
-                android:textColor="#F3F6FC"
+                android:textColor="@color/widget_on_surface"
                 android:textSize="13sp"
                 android:textStyle="bold" />
         </LinearLayout>
@@ -123,7 +123,7 @@
             android:id="@+id/slot_1_progress"
             style="?android:attr/progressBarStyleHorizontal"
             android:layout_width="match_parent"
-            android:layout_height="5dp"
+            android:layout_height="6dp"
             android:layout_marginTop="5dp"
             android:max="100"
             android:progress="84"
@@ -140,7 +140,7 @@
         android:background="@drawable/widget_item_bg"
         android:gravity="center_vertical"
         android:orientation="vertical"
-        android:paddingHorizontal="10dp"
+        android:paddingHorizontal="12dp"
         android:paddingVertical="6dp">
 
         <LinearLayout
@@ -154,7 +154,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="スタレ"
-                android:textColor="#8EA8FF"
+                android:textColor="@color/widget_secondary"
                 android:textSize="12sp"
                 android:textStyle="bold" />
 
@@ -164,8 +164,8 @@
                 android:layout_height="wrap_content"
                 android:paddingStart="6dp"
                 android:text="500/500"
-                android:textColor="#34D399"
-                android:textSize="10sp" />
+                android:textColor="@color/widget_primary"
+                android:textSize="11sp" />
 
             <TextView
                 android:id="@+id/slot_2_eta"
@@ -177,15 +177,15 @@
                 android:maxLines="1"
                 android:paddingEnd="8dp"
                 android:text="残 6時間00分"
-                android:textColor="#9BA7C0"
-                android:textSize="10sp" />
+                android:textColor="@color/widget_on_surface_variant"
+                android:textSize="11sp" />
 
             <TextView
                 android:id="@+id/slot_2_value"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="240/300"
-                android:textColor="#F3F6FC"
+                android:textColor="@color/widget_on_surface"
                 android:textSize="13sp"
                 android:textStyle="bold" />
         </LinearLayout>
@@ -194,7 +194,7 @@
             android:id="@+id/slot_2_progress"
             style="?android:attr/progressBarStyleHorizontal"
             android:layout_width="match_parent"
-            android:layout_height="5dp"
+            android:layout_height="6dp"
             android:layout_marginTop="5dp"
             android:max="100"
             android:progress="80"
@@ -210,7 +210,7 @@
         android:background="@drawable/widget_item_bg"
         android:gravity="center_vertical"
         android:orientation="vertical"
-        android:paddingHorizontal="10dp"
+        android:paddingHorizontal="12dp"
         android:paddingVertical="6dp">
 
         <LinearLayout
@@ -224,7 +224,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="ゼンゼロ"
-                android:textColor="#C8F731"
+                android:textColor="@color/widget_tertiary"
                 android:textSize="12sp"
                 android:textStyle="bold" />
 
@@ -234,8 +234,8 @@
                 android:layout_height="wrap_content"
                 android:paddingStart="6dp"
                 android:text="400/400"
-                android:textColor="#34D399"
-                android:textSize="10sp" />
+                android:textColor="@color/widget_primary"
+                android:textSize="11sp" />
 
             <TextView
                 android:id="@+id/slot_3_eta"
@@ -247,15 +247,15 @@
                 android:maxLines="1"
                 android:paddingEnd="8dp"
                 android:text="残 2時間30分"
-                android:textColor="#9BA7C0"
-                android:textSize="10sp" />
+                android:textColor="@color/widget_on_surface_variant"
+                android:textSize="11sp" />
 
             <TextView
                 android:id="@+id/slot_3_value"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="215/240"
-                android:textColor="#F3F6FC"
+                android:textColor="@color/widget_on_surface"
                 android:textSize="13sp"
                 android:textStyle="bold" />
         </LinearLayout>
@@ -264,7 +264,7 @@
             android:id="@+id/slot_3_progress"
             style="?android:attr/progressBarStyleHorizontal"
             android:layout_width="match_parent"
-            android:layout_height="5dp"
+            android:layout_height="6dp"
             android:layout_marginTop="5dp"
             android:max="100"
             android:progress="90"

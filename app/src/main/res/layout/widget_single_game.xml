@@ -3,9 +3,9 @@
     android:id="@+id/single_widget_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@drawable/widget_bg_dark"
+    android:background="@drawable/widget_surface_bg"
     android:orientation="vertical"
-    android:padding="14dp">
+    android:padding="16dp">
 
     <!-- Header -->
     <LinearLayout
@@ -27,8 +27,8 @@
                 android:ellipsize="end"
                 android:maxLines="1"
                 android:text="原神"
-                android:textColor="#E9C46A"
-                android:textSize="13sp"
+                android:textColor="@color/widget_primary"
+                android:textSize="14sp"
                 android:textStyle="bold" />
 
             <TextView
@@ -38,17 +38,17 @@
                 android:ellipsize="end"
                 android:maxLines="1"
                 android:text="天然樹脂"
-                android:textColor="#9BA7C0"
+                android:textColor="@color/widget_on_surface_variant"
                 android:textSize="11sp" />
         </LinearLayout>
 
         <ImageButton
             android:id="@+id/single_refresh_btn"
-            android:layout_width="28dp"
-            android:layout_height="28dp"
-            android:background="@drawable/widget_item_bg"
+            android:layout_width="32dp"
+            android:layout_height="32dp"
+            android:background="@drawable/widget_icon_button_bg"
             android:contentDescription="更新"
-            android:padding="5dp"
+            android:padding="6dp"
             android:scaleType="fitCenter"
             android:src="@drawable/ic_widget_refresh" />
     </LinearLayout>
@@ -72,7 +72,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="168"
-                android:textColor="#F3F6FC"
+                android:textColor="@color/widget_on_surface"
                 android:textSize="28sp"
                 android:textStyle="bold" />
 
@@ -83,7 +83,7 @@
                 android:paddingStart="3dp"
                 android:paddingBottom="3dp"
                 android:text="/ 200"
-                android:textColor="#9BA7C0"
+                android:textColor="@color/widget_on_surface_variant"
                 android:textSize="13sp" />
         </LinearLayout>
 
@@ -105,7 +105,7 @@
             android:ellipsize="end"
             android:maxLines="1"
             android:text="残 4時間10分 · 本日 22:15"
-            android:textColor="#9BA7C0"
+            android:textColor="@color/widget_on_surface_variant"
             android:textSize="11sp" />
     </LinearLayout>
 
@@ -116,8 +116,8 @@
         android:background="@drawable/widget_item_bg"
         android:gravity="center_vertical"
         android:orientation="horizontal"
-        android:paddingHorizontal="8dp"
-        android:paddingVertical="5dp">
+        android:paddingHorizontal="10dp"
+        android:paddingVertical="6dp">
 
         <TextView
             android:id="@+id/single_footer_left"
@@ -127,8 +127,8 @@
             android:ellipsize="end"
             android:maxLines="1"
             android:text="デイリー 4/4 ✓"
-            android:textColor="#34D399"
-            android:textSize="10sp"
+            android:textColor="@color/widget_primary"
+            android:textSize="11sp"
             android:textStyle="bold" />
 
         <TextView
@@ -138,7 +138,7 @@
             android:ellipsize="end"
             android:maxLines="1"
             android:text="14:30"
-            android:textColor="#6B7894"
-            android:textSize="10sp" />
+            android:textColor="@color/widget_on_surface_variant"
+            android:textSize="11sp" />
     </LinearLayout>
 </LinearLayout>

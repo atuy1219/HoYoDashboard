@@ -5,29 +5,16 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -40,17 +27,23 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.PrimaryScrollableTabRow
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRowDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -63,47 +56,37 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import com.atuy.hoyodashboard.api.japaneseApiError
 import com.atuy.hoyodashboard.api.ApiAccount
 import com.atuy.hoyodashboard.api.ApiGame
 import com.atuy.hoyodashboard.api.ApiRegion
-import java.time.Instant
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import java.util.Locale
 import com.atuy.hoyodashboard.api.CharacterPreview
 import com.atuy.hoyodashboard.api.CheckInStatus
-import com.atuy.hoyodashboard.api.RewardItem
 import com.atuy.hoyodashboard.api.DailyNote
 import com.atuy.hoyodashboard.api.DashboardItem
 import com.atuy.hoyodashboard.api.DiarySummary
 import com.atuy.hoyodashboard.api.Game
 import com.atuy.hoyodashboard.api.GameProfile
-import com.atuy.hoyodashboard.api.GachaRecord
 import com.atuy.hoyodashboard.api.GenshinProfile
 import com.atuy.hoyodashboard.api.HonkaiProfile
+import com.atuy.hoyodashboard.api.RewardItem
 import com.atuy.hoyodashboard.api.StarRailProfile
 import com.atuy.hoyodashboard.api.TransactionItem
 import com.atuy.hoyodashboard.api.UpstreamActionDefinition
 import com.atuy.hoyodashboard.api.UpstreamActions
 import com.atuy.hoyodashboard.api.UpstreamFeatureClient
 import com.atuy.hoyodashboard.api.ZzzProfile
+import com.atuy.hoyodashboard.api.japaneseApiError
 import com.atuy.hoyodashboard.data.DashboardRepository
+import com.atuy.hoyodashboard.ui.ExpressiveResourceProgress
 import com.atuy.hoyodashboard.ui.GachaTabContent
-import com.atuy.hoyodashboard.ui.GameBadgeIcon
-import com.atuy.hoyodashboard.ui.GradientProgressBar
-import com.atuy.hoyodashboard.ui.StatusPill
+import com.atuy.hoyodashboard.ui.GameAvatarBadge
 import com.atuy.hoyodashboard.ui.TimeFormatters
-import com.atuy.hoyodashboard.ui.theme.HoYoColors
-import com.atuy.hoyodashboard.ui.theme.visualTheme
+import com.atuy.hoyodashboard.ui.TonalStatusLabel
+import com.atuy.hoyodashboard.ui.theme.tonalRole
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -121,6 +104,7 @@ private enum class DetailTab(val label: String) {
     FEATURES("その他")
 }
 
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun GameDetailScreen(
     item: DashboardItem,
@@ -130,7 +114,7 @@ internal fun GameDetailScreen(
 ) {
     BackHandler(onBack = onBack)
 
-    val context = androidx.compose.ui.platform.LocalContext.current
+    val context = LocalContext.current
     val api = DashboardRepository.upstreamClient
     val account = remember(item.role) { ApiAccount.from(item.role) }
     val features = remember(item.role) {
@@ -138,7 +122,7 @@ internal fun GameDetailScreen(
     }
     val actions = DashboardRepository.upstreamActions
     val tabs = remember(item.role.game) { tabsFor(item.role.game) }
-    val theme = item.role.game.visualTheme()
+    val role = item.role.game.tonalRole()
 
     var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) {
@@ -154,12 +138,6 @@ internal fun GameDetailScreen(
     var profile by remember(item.role) { mutableStateOf<GameProfile?>(null) }
     var characters by remember(item.role) { mutableStateOf<List<CharacterPreview>?>(null) }
     var characterDetails by remember(item.role) { mutableStateOf<Map<Int, JSONObject>>(emptyMap()) }
-    var gacha by remember(item.role) { mutableStateOf<List<GachaRecord>?>(null) }
-    var gachaLimit by remember(item.role) { mutableIntStateOf(20) }
-    var gachaKeyInput by remember(item.role) { mutableStateOf("") }
-    var gachaKey by remember(item.role) { mutableStateOf("") }
-    var miliastra by remember(item.role) { mutableStateOf(false) }
-    val gachaNeedsKey = account.region == ApiRegion.CHINESE && account.game != ApiGame.ZZZ
     var diary by remember(item.role) { mutableStateOf<DiarySummary?>(null) }
     var diaryMonth by remember(item.role) { mutableStateOf<String?>(null) }
     var diaryEntries by remember(item.role) { mutableStateOf<List<JSONObject>?>(null) }
@@ -210,224 +188,234 @@ internal fun GameDetailScreen(
         }
     }
 
-    val spinTransition = rememberInfiniteTransition(label = "detailRefreshSpin")
-    val spinAngle by spinTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(900, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "detailSpinAngle"
-    )
     val busy = activeLoading || isRefreshing
 
-    Column(
-        Modifier
-            .fillMaxSize()
-            .background(HoYoColors.Background)
-            .safeDrawingPadding()
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(Brush.verticalGradient(listOf(theme.cardTint, HoYoColors.Background)))
-        ) {
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 8.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                IconButton(onClick = onBack) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                        contentDescription = "戻る",
-                        tint = HoYoColors.TextPrimary
-                    )
-                }
-                GameBadgeIcon(game = liveItem.role.game, size = 34.dp)
-                Spacer(Modifier.width(10.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        liveItem.role.game.label,
-                        style = MaterialTheme.typography.titleLarge,
-                        color = HoYoColors.TextPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        modifier = Modifier.clickable {
-                            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                            cm?.setPrimaryClip(ClipData.newPlainText("UID", liveItem.role.uid))
-                            Toast.makeText(context, "UID (${liveItem.role.uid}) をコピーしました", Toast.LENGTH_SHORT).show()
-                        }
-                    ) {
-                        Text(
-                            "${liveItem.role.nickname} · ${liveItem.role.uid}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = HoYoColors.TextSecondary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Icon(
-                            imageVector = Icons.Rounded.ContentCopy,
-                            contentDescription = "UIDコピー",
-                            tint = HoYoColors.TextMuted,
-                            modifier = Modifier.size(12.dp)
-                        )
-                    }
-                }
-                IconButton(
-                    onClick = {
-                        when (activeTab) {
-                            DetailTab.OVERVIEW -> {
-                                profile = null
-                                onRefresh()
-                            }
-                            DetailTab.CHARACTERS -> {
-                                characters = null
-                                characterDetails = emptyMap()
-                            }
-                            DetailTab.GACHA -> gacha = null
-                            DetailTab.DIARY -> if (showTransactions) transactions = null else {
-                                diary = null
-                                diaryEntries = null
-                            }
-                            else -> onRefresh()
-                        }
-                        refreshToken++
-                    },
-                    enabled = !busy
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Refresh,
-                        contentDescription = "更新",
-                        tint = if (busy) theme.accent else HoYoColors.TextPrimary,
-                        modifier = Modifier.rotate(if (busy) spinAngle else 0f)
-                    )
-                }
-            }
-
-            PrimaryScrollableTabRow(
-                selectedTabIndex = selectedIndex,
-                containerColor = Color.Transparent,
-                contentColor = theme.accent,
-                edgePadding = 12.dp,
-                indicator = {
-                    TabRowDefaults.PrimaryIndicator(
-                        modifier = Modifier.tabIndicatorOffset(selectedIndex, matchContentSize = false),
-                        color = theme.accent
-                    )
-                },
-                divider = { HorizontalDivider(color = HoYoColors.Border) }
-            ) {
-                tabs.forEachIndexed { index, tab ->
-                    Tab(
-                        selected = selectedIndex == index,
-                        onClick = { selectedIndex = index },
-                        selectedContentColor = theme.accent,
-                        unselectedContentColor = HoYoColors.TextSecondary,
-                        text = {
-                            Text(
-                                tab.label,
-                                fontWeight = if (selectedIndex == index) FontWeight.Bold else FontWeight.Medium
+    Scaffold(
+        modifier = Modifier.fillMaxSize(),
+        containerColor = MaterialTheme.colorScheme.surface,
+        topBar = {
+            Column {
+                TopAppBar(
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = MaterialTheme.colorScheme.surface
+                    ),
+                    navigationIcon = {
+                        IconButton(onClick = onBack) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                                contentDescription = "戻る"
                             )
                         }
+                    },
+                    title = {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            GameAvatarBadge(game = liveItem.role.game, size = 36.dp)
+                            Column {
+                                Text(
+                                    text = liveItem.role.game.label,
+                                    style = MaterialTheme.typography.titleLargeEmphasized,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                    modifier = Modifier.clickable {
+                                        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                        cm?.setPrimaryClip(ClipData.newPlainText("UID", liveItem.role.uid))
+                                        Toast.makeText(
+                                            context,
+                                            "UID (${liveItem.role.uid}) をコピーしました",
+                                            Toast.LENGTH_SHORT
+                                        ).show()
+                                    }
+                                ) {
+                                    Text(
+                                        text = "${liveItem.role.nickname} · ${liveItem.role.uid}",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Icon(
+                                        imageVector = Icons.Rounded.ContentCopy,
+                                        contentDescription = "UIDをコピー",
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(13.dp)
+                                    )
+                                }
+                            }
+                        }
+                    },
+                    actions = {
+                        IconButton(
+                            onClick = {
+                                when (activeTab) {
+                                    DetailTab.OVERVIEW -> {
+                                        profile = null
+                                        onRefresh()
+                                    }
+                                    DetailTab.CHARACTERS -> {
+                                        characters = null
+                                        characterDetails = emptyMap()
+                                    }
+                                    DetailTab.DIARY -> if (showTransactions) transactions = null else {
+                                        diary = null
+                                        diaryEntries = null
+                                    }
+                                    DetailTab.GACHA -> Unit
+                                    else -> onRefresh()
+                                }
+                                refreshToken++
+                            },
+                            enabled = !busy
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Refresh,
+                                contentDescription = "更新"
+                            )
+                        }
+                    }
+                )
+
+                PrimaryScrollableTabRow(
+                    selectedTabIndex = selectedIndex,
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    contentColor = role.accent,
+                    edgePadding = 16.dp,
+                    indicator = {
+                        TabRowDefaults.PrimaryIndicator(
+                            modifier = Modifier.tabIndicatorOffset(selectedIndex, matchContentSize = false),
+                            color = role.accent
+                        )
+                    }
+                ) {
+                    tabs.forEachIndexed { index, tab ->
+                        Tab(
+                            selected = selectedIndex == index,
+                            onClick = { selectedIndex = index },
+                            selectedContentColor = role.accent,
+                            unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            text = {
+                                Text(
+                                    text = tab.label,
+                                    style = if (selectedIndex == index) {
+                                        MaterialTheme.typography.titleSmallEmphasized
+                                    } else {
+                                        MaterialTheme.typography.titleSmall
+                                    }
+                                )
+                            }
+                        )
+                    }
+                }
+
+                if (busy) {
+                    LinearWavyProgressIndicator(
+                        modifier = Modifier.fillMaxWidth(),
+                        color = role.accent,
+                        trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
                     )
                 }
             }
         }
-
-        if (busy) {
-            LinearProgressIndicator(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(2.dp),
-                color = theme.accent,
-                trackColor = Color.Transparent
-            )
-        }
-        activeError?.let {
-            Text(
-                it,
-                Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
-                color = MaterialTheme.colorScheme.error
-            )
-        }
-
-        if (activeTab == DetailTab.GACHA) {
-            key(refreshToken) {
-                GachaTabContent(
-                    role = liveItem.role,
-                    modifier = Modifier.weight(1f)
-                )
+    ) { innerPadding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+        ) {
+            activeError?.let { errorMsg ->
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                    shape = MaterialTheme.shapes.large,
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.errorContainer,
+                        contentColor = MaterialTheme.colorScheme.onErrorContainer
+                    )
+                ) {
+                    Text(
+                        text = errorMsg,
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
+                    )
+                }
             }
-        } else {
-            Column(
-                Modifier
-                    .weight(1f)
-                    .verticalScroll(rememberScrollState())
-                    .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                when (activeTab) {
-                    DetailTab.OVERVIEW -> {
-                        NoteOverview(liveItem.note, liveItem.error, liveItem.role.game, nowMs)
-                        profile?.let { ProfileSummary(it, liveItem.role.nickname, liveItem.role.level) }
-                        if (liveItem.role.game == Game.TOT) {
-                            InfoCard("未定事件簿", "このゲームには戦績のプロフィール機能がありません。")
-                        }
-                    }
-                    DetailTab.CHARACTERS -> {
-                        val rows = characters
-                        if (rows != null) CharacterList(rows, features, characterDetails) { id, detail ->
-                            characterDetails = characterDetails + (id to detail)
-                        }
-                    }
-                    DetailTab.BATTLE -> key(refreshToken) { FeatureDirectory(features, "戦闘記録") }
-                    DetailTab.GACHA -> Unit
-                    DetailTab.DIARY -> {
-                        if (account.game == ApiGame.GENSHIN && account.region == ApiRegion.OVERSEAS) {
-                            TextButton(onClick = { showTransactions = !showTransactions }) {
-                                Text(if (showTransactions) "月次記録を見る" else "ゲーム内取引履歴を見る")
+
+            if (activeTab == DetailTab.GACHA) {
+                key(refreshToken) {
+                    GachaTabContent(
+                        role = liveItem.role,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            } else {
+                Column(
+                    Modifier
+                        .weight(1f)
+                        .verticalScroll(rememberScrollState())
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                ) {
+                    when (activeTab) {
+                        DetailTab.OVERVIEW -> {
+                            NoteOverview(liveItem.note, liveItem.error, liveItem.role.game, nowMs)
+                            profile?.let { ProfileSummary(it, liveItem.role.nickname, liveItem.role.level) }
+                            if (liveItem.role.game == Game.TOT) {
+                                InfoCard("未定事件簿", "このゲームには戦績のプロフィール機能がありません。")
                             }
                         }
-                        if (showTransactions) {
-                            transactions?.let { TransactionPanel(it) }
-                        } else {
-                            DiaryControls(account.game, diary, diaryMonth, diaryCurrency, onMonth = {
-                                diaryMonth = it
-                                diary = null
-                                diaryEntries = null
-                                diaryLimit = 0
-                            }, onCurrency = {
-                                diaryCurrency = it
-                                diaryEntries = null
-                                diaryLimit = 0
-                            })
-                            diary?.let { DiaryPanel(it, diaryEntries) }
-                            if (diary != null && !activeLoading && (diaryLimit == 0 || (diaryEntries?.size ?: 0) >= diaryLimit)) {
-                                TextButton(onClick = {
+                        DetailTab.CHARACTERS -> {
+                            val rows = characters
+                            if (rows != null) CharacterList(rows, features, characterDetails) { id, detail ->
+                                characterDetails = characterDetails + (id to detail)
+                            }
+                        }
+                        DetailTab.BATTLE -> key(refreshToken) { FeatureDirectory(features, "戦闘記録") }
+                        DetailTab.GACHA -> Unit
+                        DetailTab.DIARY -> {
+                            if (account.game == ApiGame.GENSHIN && account.region == ApiRegion.OVERSEAS) {
+                                TextButton(onClick = { showTransactions = !showTransactions }) {
+                                    Text(if (showTransactions) "月次記録を見る" else "ゲーム内取引履歴を見る")
+                                }
+                            }
+                            if (showTransactions) {
+                                transactions?.let { TransactionPanel(it) }
+                            } else {
+                                DiaryControls(account.game, diary, diaryMonth, diaryCurrency, onMonth = {
+                                    diaryMonth = it
+                                    diary = null
                                     diaryEntries = null
-                                    diaryLimit = if (diaryLimit == 0) 100 else diaryLimit + 100
-                                }) { Text(if (diaryLimit == 0) "獲得明細を見る" else "さらに明細を取得") }
+                                    diaryLimit = 0
+                                }, onCurrency = {
+                                    diaryCurrency = it
+                                    diaryEntries = null
+                                    diaryLimit = 0
+                                })
+                                diary?.let { DiaryPanel(it, diaryEntries) }
+                                if (diary != null && !activeLoading && (diaryLimit == 0 || (diaryEntries?.size ?: 0) >= diaryLimit)) {
+                                    TextButton(onClick = {
+                                        diaryEntries = null
+                                        diaryLimit = if (diaryLimit == 0) 100 else diaryLimit + 100
+                                    }) { Text(if (diaryLimit == 0) "獲得明細を見る" else "さらに明細を取得") }
+                                }
                             }
                         }
+                        DetailTab.ACTIONS -> key(refreshToken) {
+                            ActionPanel(
+                                { SecureCookieStore.read(context).orEmpty() },
+                                features,
+                                actions
+                            )
+                        }
+                        DetailTab.CALCULATOR -> key(refreshToken) { CalculatorScreen(features) }
+                        DetailTab.FEATURES -> key(refreshToken) { FeatureDirectory(features) }
                     }
-                    DetailTab.ACTIONS -> key(refreshToken) {
-                        ActionPanel(
-                            { SecureCookieStore.read(context).orEmpty() },
-                            features,
-                            actions
-                        )
-                    }
-                    DetailTab.CALCULATOR -> key(refreshToken) { CalculatorScreen(features) }
-                    DetailTab.FEATURES -> key(refreshToken) { FeatureDirectory(features) }
                 }
             }
         }
@@ -450,84 +438,96 @@ private fun tabsFor(game: Game): List<DetailTab> = when (game) {
     Game.TOT -> listOf(DetailTab.OVERVIEW, DetailTab.ACTIONS, DetailTab.FEATURES)
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun NoteOverview(note: DailyNote?, error: String?, game: Game, nowMs: Long) {
     if (note == null) {
         InfoCard("リアルタイム情報", error ?: "取得できませんでした")
         return
     }
-    val theme = game.visualTheme()
+    val role = game.tonalRole()
     val isFull = note.resource.maximum > 0 && note.resource.current >= note.resource.maximum
     val isNearFull = !isFull && note.resource.fraction >= 0.85f
 
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(22.dp))
-                .background(HoYoColors.Surface)
-                .border(1.dp, HoYoColors.Border, RoundedCornerShape(22.dp))
-                .padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = MaterialTheme.shapes.extraLarge,
+            colors = CardDefaults.cardColors(
+                containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+            )
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.Bottom
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                Column(Modifier.weight(1f)) {
-                    Text(game.resource, style = MaterialTheme.typography.labelMedium, color = HoYoColors.TextSecondary)
-                    Row(verticalAlignment = Alignment.Bottom) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.Bottom
+                ) {
+                    Column(Modifier.weight(1f)) {
                         Text(
-                            text = note.resource.current.toString(),
-                            fontSize = 34.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = when {
-                                isFull -> HoYoColors.Danger
-                                isNearFull -> HoYoColors.Warning
-                                else -> HoYoColors.TextPrimary
-                            }
+                            text = game.resource,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                        Text(
-                            text = " / ${note.resource.maximum}",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = HoYoColors.TextSecondary,
-                            modifier = Modifier.padding(bottom = 5.dp)
-                        )
-                    }
-                }
-                note.secondsUntilFull?.let { seconds ->
-                    Column(horizontalAlignment = Alignment.End) {
-                        if (isFull || seconds <= 0L) {
-                            StatusPill("満タン!", HoYoColors.Danger, HoYoColors.DangerBg)
-                        } else {
+                        Row(verticalAlignment = Alignment.Bottom) {
                             Text(
-                                "残り ${TimeFormatters.formatRemainingDuration(seconds)}",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = theme.accent
+                                text = note.resource.current.toString(),
+                                style = MaterialTheme.typography.displaySmallEmphasized,
+                                color = when {
+                                    isFull -> MaterialTheme.colorScheme.error
+                                    isNearFull -> MaterialTheme.colorScheme.tertiary
+                                    else -> MaterialTheme.colorScheme.onSurface
+                                }
                             )
-                            note.fullAtEpochMs(nowMs)?.let { fullAt ->
-                                Text(
-                                    "${TimeFormatters.formatFullClockTime(fullAt, nowMs)} 満タン",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = HoYoColors.TextSecondary
+                            Text(
+                                text = " / ${note.resource.maximum}",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(bottom = 6.dp)
+                            )
+                        }
+                    }
+                    note.secondsUntilFull?.let { seconds ->
+                        Column(horizontalAlignment = Alignment.End) {
+                            if (isFull || seconds <= 0L) {
+                                TonalStatusLabel(
+                                    text = "満タン",
+                                    containerColor = MaterialTheme.colorScheme.errorContainer,
+                                    contentColor = MaterialTheme.colorScheme.onErrorContainer
                                 )
+                            } else {
+                                Text(
+                                    text = "残り ${TimeFormatters.formatRemainingDuration(seconds)}",
+                                    style = MaterialTheme.typography.titleMediumEmphasized,
+                                    color = role.accent
+                                )
+                                note.fullAtEpochMs(nowMs)?.let { fullAt ->
+                                    Text(
+                                        text = "${TimeFormatters.formatFullClockTime(fullAt, nowMs)} 満タン",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
                             }
                         }
                     }
                 }
+
+                ExpressiveResourceProgress(
+                    fraction = note.resource.fraction,
+                    color = if (isFull) MaterialTheme.colorScheme.error else role.accent,
+                    isComplete = isFull
+                )
+
+                HorizontalDivider()
+                note.daily?.let { ValueRow("デイリー", "${it.current} / ${it.maximum}") }
+                note.dailyCompleted?.let { ValueRow("デイリー報酬", if (it) "受取済み" else "未受取") }
+                note.details.forEach { ValueRow(it.name, it.value) }
             }
-
-            GradientProgressBar(
-                fraction = note.resource.fraction,
-                startColor = if (isFull) HoYoColors.Danger else theme.accent,
-                endColor = if (isFull) Color(0xFFFB7185) else theme.accentSecondary,
-                height = 10.dp
-            )
-
-            HorizontalDivider(color = HoYoColors.Border)
-            note.daily?.let { ValueRow("デイリー", "${it.current} / ${it.maximum}") }
-            note.dailyCompleted?.let { ValueRow("デイリー報酬", if (it) "受取済み" else "未受取") }
-            note.details.forEach { ValueRow(it.name, it.value) }
         }
 
         val milestones = TimeFormatters.upcomingMilestones(
@@ -538,49 +538,63 @@ private fun NoteOverview(note: DailyNote?, error: String?, game: Game, nowMs: Lo
             nowEpochMs = nowMs
         )
         if (milestones.isNotEmpty()) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(20.dp))
-                    .background(HoYoColors.Surface)
-                    .border(1.dp, HoYoColors.Border, RoundedCornerShape(20.dp))
-                    .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = MaterialTheme.shapes.extraLarge,
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+                )
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Icon(Icons.Rounded.Schedule, contentDescription = null, tint = theme.accent, modifier = Modifier.size(18.dp))
-                    Text("${game.resource}の回復予定", style = MaterialTheme.typography.titleMedium, color = HoYoColors.TextPrimary)
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    milestones.forEach { (amount, epochMs) ->
-                        Column(
-                            modifier = Modifier
-                                .weight(1f)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(HoYoColors.SurfaceElevated)
-                                .padding(vertical = 10.dp, horizontal = 6.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(2.dp)
-                        ) {
-                            Text(
-                                amount.toString(),
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = theme.accent
-                            )
-                            Text(
-                                TimeFormatters.formatFullClockTime(epochMs, nowMs),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = HoYoColors.TextSecondary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Schedule,
+                            contentDescription = null,
+                            tint = role.accent,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Text(
+                            text = "${game.resource}の回復予定",
+                            style = MaterialTheme.typography.titleMediumEmphasized
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        milestones.forEach { (amount, epochMs) ->
+                            Surface(
+                                modifier = Modifier.weight(1f),
+                                shape = MaterialTheme.shapes.large,
+                                color = MaterialTheme.colorScheme.surfaceContainer
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(vertical = 12.dp, horizontal = 6.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                                ) {
+                                    Text(
+                                        text = amount.toString(),
+                                        style = MaterialTheme.typography.titleMediumEmphasized,
+                                        color = role.accent
+                                    )
+                                    Text(
+                                        text = TimeFormatters.formatFullClockTime(epochMs, nowMs),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -591,41 +605,33 @@ private fun NoteOverview(note: DailyNote?, error: String?, game: Game, nowMs: Lo
 
 @Composable
 private fun ProfileSummary(profile: GameProfile, nickname: String, level: Int) {
-    Card(
-        colors = CardDefaults.cardColors(containerColor = Color(0xFF1B2230)),
-        shape = RoundedCornerShape(20.dp)
-    ) {
-        Column(
-            Modifier.fillMaxWidth().padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Text("プレイヤー情報", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-            ValueRow("名前", profile.nickname.ifBlank { nickname })
-            ValueRow("レベル", (profile.level.takeIf { it > 0 } ?: level).toString())
-            when (profile) {
-                is GenshinProfile -> {
-                    ValueRow("アクティブ日数", profile.activeDays.toString())
-                    ValueRow("アチーブメント", profile.achievements.toString())
-                    ValueRow("キャラクター", profile.avatarCount.toString())
-                    profile.spiralAbyss?.let { ValueRow("深境螺旋", it) }
-                }
-                is StarRailProfile -> {
-                    ValueRow("アクティブ日数", profile.activeDays.toString())
-                    ValueRow("アチーブメント", profile.achievements.toString())
-                    ValueRow("キャラクター", profile.avatarCount.toString())
-                    profile.forgottenHall?.let { ValueRow("忘却の庭", it) }
-                }
-                is ZzzProfile -> {
-                    ValueRow("アチーブメント", profile.achievementCount.toString())
-                    ValueRow("エージェント", profile.agentCount.toString())
-                    ValueRow("ボンプ", profile.bangbooCount.toString())
-                }
-                is HonkaiProfile -> ValueRow("戦乙女", profile.battlesuitCount.toString())
+    SectionCard("プレイヤー情報") {
+        ValueRow("名前", profile.nickname.ifBlank { nickname })
+        ValueRow("レベル", (profile.level.takeIf { it > 0 } ?: level).toString())
+        when (profile) {
+            is GenshinProfile -> {
+                ValueRow("アクティブ日数", profile.activeDays.toString())
+                ValueRow("アチーブメント", profile.achievements.toString())
+                ValueRow("キャラクター", profile.avatarCount.toString())
+                profile.spiralAbyss?.let { ValueRow("深境螺旋", it) }
             }
+            is StarRailProfile -> {
+                ValueRow("アクティブ日数", profile.activeDays.toString())
+                ValueRow("アチーブメント", profile.achievements.toString())
+                ValueRow("キャラクター", profile.avatarCount.toString())
+                profile.forgottenHall?.let { ValueRow("忘却の庭", it) }
+            }
+            is ZzzProfile -> {
+                ValueRow("アチーブメント", profile.achievementCount.toString())
+                ValueRow("エージェント", profile.agentCount.toString())
+                ValueRow("ボンプ", profile.bangbooCount.toString())
+            }
+            is HonkaiProfile -> ValueRow("戦乙女", profile.battlesuitCount.toString())
         }
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun CharacterList(
     characters: List<CharacterPreview>,
@@ -657,7 +663,7 @@ private fun CharacterList(
     SectionCard("キャラクター ${characters.size} 人") {
         if (characters.isEmpty()) Text("キャラクター情報がありません")
         characters.take(visible).forEachIndexed { index, character ->
-            if (index > 0) HorizontalDivider(color = Color(0xFF394252))
+            if (index > 0) HorizontalDivider()
             Row(
                 Modifier.fillMaxWidth().clickable { selected = character }.padding(vertical = 6.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -679,66 +685,13 @@ private fun CharacterList(
             title = { Text(character.name.ifBlank { "キャラクター詳細" }) },
             text = {
                 Column(Modifier.heightIn(max = 520.dp).verticalScroll(rememberScrollState())) {
-                    if (detailLoading) LinearProgressIndicator(Modifier.fillMaxWidth())
+                    if (detailLoading) LinearWavyProgressIndicator(Modifier.fillMaxWidth())
                     detailError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                     FeatureResult(details[character.id] ?: character.raw, "character")
                 }
             },
             confirmButton = { TextButton(onClick = { selected = null }) { Text("閉じる") } }
         )
-    }
-}
-
-@Composable
-private fun GachaList(records: List<GachaRecord>, game: ApiGame) {
-    val topRarity = if (game == ApiGame.ZZZ) 4 else 5
-    val nextRarity = topRarity - 1
-    val fiveStars = records.count { it.rarity >= topRarity }
-    val fourStars = records.count { it.rarity == nextRarity }
-    var limit by remember(records) { mutableIntStateOf(40) }
-    val visibleRecords = records.take(limit)
-    SectionCard("ガチャ履歴 " + records.size + "件取得") {
-        val topRank = if (game == ApiGame.ZZZ) "S級" else "★5"
-        val nextRank = if (game == ApiGame.ZZZ) "A級" else "★4"
-        ValueRow(topRank, fiveStars.toString())
-        ValueRow(nextRank, fourStars.toString())
-        val featured = records.count { it.rarity >= topRarity && it.isUp == true }
-        if (featured > 0) ValueRow("$topRank ピックアップ", featured.toString())
-        if (records.isEmpty()) Text("履歴がありません")
-        records.groupBy {
-            if (game == ApiGame.GENSHIN && it.bannerType == 400) 301 else it.bannerType
-        }.toSortedMap().forEach { (bannerType, pool) ->
-            val newestFirst = pool.sortedByDescending { it.timestamp }
-            val pity = newestFirst.takeWhile { it.rarity < topRarity }.size
-            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text(bannerLabel(game, bannerType), fontWeight = FontWeight.SemiBold)
-                ValueRow("前回の${topRank}から", (if (pity == pool.size) "確認できた範囲で " else "") + "${pity}回")
-                ValueRow("$topRank / $nextRank", pool.count { it.rarity >= topRarity }.toString() + " / " + pool.count { it.rarity == nextRarity })
-            }
-        }
-        HorizontalDivider(color = Color(0xFF394252))
-        visibleRecords.forEach { record ->
-            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(record.name, modifier = Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
-                    Text(when {
-                        game == ApiGame.ZZZ -> mapOf(4 to "S級", 3 to "A級", 2 to "B級")[record.rarity] ?: "—"
-                        record.rarity > 0 -> "★${record.rarity}"
-                        else -> "—"
-                    })
-                }
-                val time = if (record.timestamp > 0) Instant.ofEpochMilli(record.timestamp)
-                    .atZone(ZoneId.of("Asia/Tokyo")).format(gachaDateFormat) else record.time
-                Text(
-                    time + " · " + bannerLabel(game, record.bannerType) +
-                        (if (record.rarity >= topRarity && record.isUp == true) " · ピックアップ" else ""),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            if (record != visibleRecords.lastOrNull()) HorizontalDivider(color = Color(0xFF394252))
-        }
-        if (visibleRecords.size < records.size) TextButton(onClick = { limit += 40 }) { Text("さらに表示") }
     }
 }
 
@@ -821,7 +774,7 @@ private fun TransactionPanel(transactions: List<TransactionItem>) {
                 }
                 Text(item.time, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            if (item != transactions.last()) HorizontalDivider(color = Color(0xFF394252))
+            if (item != transactions.last()) HorizontalDivider()
         }
     }
 }
@@ -1022,17 +975,20 @@ private fun InfoCard(title: String, message: String) {
     SectionCard(title) { Text(message, color = MaterialTheme.colorScheme.onSurfaceVariant) }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun SectionCard(title: String, content: @Composable () -> Unit) {
     Card(
-        colors = CardDefaults.cardColors(containerColor = Color(0xFF1B2230)),
-        shape = RoundedCornerShape(20.dp)
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+        ),
+        shape = MaterialTheme.shapes.extraLarge
     ) {
         Column(
-            Modifier.fillMaxWidth().padding(18.dp),
+            Modifier.fillMaxWidth().padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Text(title, style = MaterialTheme.typography.titleMediumEmphasized)
             content()
         }
     }
@@ -1045,8 +1001,6 @@ private fun ValueRow(label: String, value: String) {
         Text(value, style = MaterialTheme.typography.bodyMedium)
     }
 }
-
-private val gachaDateFormat = DateTimeFormatter.ofPattern("yyyy/MM/dd HH:mm:ss", Locale.JAPAN)
 
 private fun characterRarity(game: ApiGame, rarity: Int): String =
     if (game == ApiGame.ZZZ) mapOf(5 to "S級", 4 to "A級", 3 to "B級")[rarity] ?: "★$rarity"

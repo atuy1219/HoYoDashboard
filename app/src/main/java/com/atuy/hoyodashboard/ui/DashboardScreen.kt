@@ -1,17 +1,5 @@
 package com.atuy.hoyodashboard.ui
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,13 +10,13 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.Login
@@ -45,23 +33,35 @@ import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material.icons.rounded.Widgets
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ContainedLoadingIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.LinearWavyProgressIndicator
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MediumTopAppBar
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SheetValue
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
-import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -72,21 +72,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.atuy.hoyodashboard.api.DashboardItem
 import com.atuy.hoyodashboard.data.DashboardState
-import com.atuy.hoyodashboard.ui.theme.HoYoColors
-import com.atuy.hoyodashboard.ui.theme.visualTheme
+import com.atuy.hoyodashboard.ui.theme.tonalRole
 import kotlinx.coroutines.delay
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun DashboardScreen(
     state: DashboardState,
@@ -102,8 +98,10 @@ fun DashboardScreen(
 ) {
     var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var showMenuSheet by remember { mutableStateOf(false) }
+    val snackbarHostState = remember { SnackbarHostState() }
+    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    val pullState = rememberPullToRefreshState()
 
-    // Live 30-second ticker so estimated resin/stamina/battery and relative sync time stay fresh
     LaunchedEffect(state.linked) {
         while (state.linked) {
             delay(30_000L)
@@ -113,97 +111,120 @@ fun DashboardScreen(
     LaunchedEffect(state.lastUpdatedEpochMs) {
         nowMs = System.currentTimeMillis()
     }
+    LaunchedEffect(state.checkInMessage) {
+        val msg = state.checkInMessage ?: return@LaunchedEffect
+        snackbarHostState.showSnackbar(msg)
+        onDismissCheckInMessage()
+    }
 
-    val pullState = rememberPullToRefreshState()
-
-    Box(
+    Scaffold(
         modifier = Modifier
             .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    colors = listOf(
-                        Color(0xFF0E1528),
-                        HoYoColors.Background,
-                        HoYoColors.Background
-                    )
-                )
-            )
-            .safeDrawingPadding()
-    ) {
-        Column(Modifier.fillMaxSize()) {
-            DashboardTopBar(
-                linked = state.linked,
-                isRefreshing = state.isRefreshing,
-                lastUpdatedEpochMs = state.lastUpdatedEpochMs,
-                nowMs = nowMs,
-                onRefresh = onRefresh,
-                onOpenMenu = { showMenuSheet = true }
-            )
-
-            AnimatedVisibility(
-                visible = state.isRefreshing && state.items.isNotEmpty(),
-                enter = fadeIn(),
-                exit = fadeOut()
-            ) {
-                LinearProgressIndicator(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(2.dp),
-                    color = HoYoColors.BrandPrimary,
-                    trackColor = Color.Transparent
-                )
-            }
-
-            if (!state.linked) {
-                UnlinkedWelcomeContent(
-                    onLoginClick = onLoginClick,
-                    modifier = Modifier.weight(1f)
-                )
-            } else {
-                PullToRefreshBox(
-                    isRefreshing = state.isRefreshing && state.items.isNotEmpty(),
-                    onRefresh = onRefresh,
-                    state = pullState,
-                    indicator = {
-                        PullToRefreshDefaults.Indicator(
-                            state = pullState,
-                            isRefreshing = state.isRefreshing && state.items.isNotEmpty(),
-                            containerColor = HoYoColors.SurfaceElevated,
-                            color = HoYoColors.BrandPrimary,
-                            modifier = Modifier.align(Alignment.TopCenter)
+            .nestedScroll(scrollBehavior.nestedScrollConnection),
+        containerColor = MaterialTheme.colorScheme.surface,
+        snackbarHost = { SnackbarHost(snackbarHostState) },
+        topBar = {
+            MediumTopAppBar(
+                title = {
+                    Column {
+                        Text(
+                            text = "HoYoDashboard",
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
-                    },
-                    modifier = Modifier.weight(1f)
-                ) {
+                        if (state.linked) {
+                            val subtitle = if (state.isRefreshing) {
+                                "同期中..."
+                            } else {
+                                TimeFormatters.formatRelativeUpdated(state.lastUpdatedEpochMs, nowMs)
+                            }
+                            Text(
+                                text = subtitle,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                },
+                actions = {
+                    if (state.linked) {
+                        IconButton(onClick = onRefresh, enabled = !state.isRefreshing) {
+                            Icon(
+                                imageVector = Icons.Rounded.Refresh,
+                                contentDescription = "更新"
+                            )
+                        }
+                    }
+                    IconButton(onClick = { showMenuSheet = true }) {
+                        Icon(
+                            imageVector = Icons.Rounded.MoreVert,
+                            contentDescription = "設定とウィジェット"
+                        )
+                    }
+                },
+                scrollBehavior = scrollBehavior
+            )
+        }
+    ) { innerPadding ->
+        if (!state.linked) {
+            UnlinkedWelcomeContent(
+                onLoginClick = onLoginClick,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+            )
+        } else {
+            PullToRefreshBox(
+                isRefreshing = state.isRefreshing && state.items.isNotEmpty(),
+                onRefresh = onRefresh,
+                state = pullState,
+                indicator = {
+                    PullToRefreshDefaults.LoadingIndicator(
+                        state = pullState,
+                        isRefreshing = state.isRefreshing && state.items.isNotEmpty(),
+                        modifier = Modifier.align(Alignment.TopCenter)
+                    )
+                },
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+            ) {
+                if (state.isInitialLoad && state.items.isEmpty()) {
+                    Box(
+                        modifier = Modifier.fillMaxSize(),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            ContainedLoadingIndicator()
+                            Text(
+                                text = "ゲーム情報を読み込み中...",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                } else {
                     LazyColumn(
                         modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-                        verticalArrangement = Arrangement.spacedBy(14.dp)
+                        verticalArrangement = Arrangement.spacedBy(16.dp)
                     ) {
                         if (state.error != null) {
                             item(key = "error_banner") {
-                                ErrorBanner(message = state.error, onRetry = onRefresh)
+                                ErrorCard(message = state.error, onRetry = onRefresh)
                             }
                         }
 
-                        if (state.checkInMessage != null) {
-                            item(key = "checkin_banner") {
-                                CheckInResultBanner(
-                                    message = state.checkInMessage,
-                                    onDismiss = onDismissCheckInMessage
-                                )
-                            }
-                        }
-
-                        if (state.isInitialLoad && state.items.isEmpty()) {
-                            items(3) { ShimmerDashboardCard() }
-                        } else if (state.items.isEmpty() && !state.isRefreshing) {
+                        if (state.items.isEmpty() && !state.isRefreshing) {
                             item(key = "empty_accounts") {
                                 EmptyAccountsCard(onRefresh = onRefresh)
                             }
                         } else {
-                            item(key = "overview_strip") {
-                                QuickOverviewStrip(
+                            item(key = "overview_bar") {
+                                OverviewActionBar(
                                     items = state.items,
                                     nowMs = nowMs,
                                     isCheckingIn = state.isCheckingIn,
@@ -214,7 +235,7 @@ fun DashboardScreen(
 
                             items(
                                 items = state.items,
-                                key = { "${it.role.game.name}_${it.role.uid}" }
+                                key = { "${it.role.game.name}_${it.role.uid}_${it.role.region.name}" }
                             ) { item ->
                                 GameStatusCard(
                                     item = item,
@@ -224,7 +245,7 @@ fun DashboardScreen(
                             }
 
                             item(key = "bottom_spacer") {
-                                Spacer(Modifier.height(12.dp))
+                                Spacer(Modifier.height(16.dp))
                             }
                         }
                     }
@@ -234,42 +255,46 @@ fun DashboardScreen(
     }
 
     if (showMenuSheet) {
-        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        val sheetState = rememberBottomSheetState(
+            initialValue = SheetValue.Hidden,
+            enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded)
+        )
         ModalBottomSheet(
             onDismissRequest = { showMenuSheet = false },
-            sheetState = sheetState,
-            containerColor = HoYoColors.Surface,
-            contentColor = HoYoColors.TextPrimary
+            sheetState = sheetState
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp)
+                    .padding(horizontal = 16.dp)
                     .padding(bottom = 28.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 Text(
-                    "ウィジェット・設定",
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold
+                    text = "ウィジェットと設定",
+                    style = MaterialTheme.typography.titleLargeEmphasized,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp)
                 )
-                Spacer(Modifier.height(2.dp))
 
-                SheetActionRow(
+                val topShape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomStart = 6.dp, bottomEnd = 6.dp)
+                val bottomShape = RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp, bottomStart = 20.dp, bottomEnd = 20.dp)
+                val singleShape = RoundedCornerShape(20.dp)
+
+                SheetListItem(
                     icon = Icons.Rounded.Widgets,
-                    tint = HoYoColors.BrandPrimary,
                     title = "全ゲーム総合ウィジェットを追加",
-                    subtitle = if (canPinWidget) "ホーム画面に全ゲームの状況を一覧表示" else "ホーム画面長押し > ウィジェットから追加可能",
+                    subtitle = if (canPinWidget) "ホーム画面に全ゲームの状況を一覧表示" else "ホーム画面長押し > ウィジェットから追加",
+                    shape = topShape,
                     onClick = {
                         showMenuSheet = false
                         onPinAllGamesWidget()
                     }
                 )
-                SheetActionRow(
+                SheetListItem(
                     icon = Icons.Rounded.AutoAwesome,
-                    tint = HoYoColors.BrandSecondary,
                     title = "個別ゲームウィジェットを追加",
-                    subtitle = if (canPinWidget) "選択した1ゲームを大きく表示（2x2 / 4x1）" else "ホーム画面長押し > ウィジェットから追加可能",
+                    subtitle = if (canPinWidget) "選んだ1タイトルを大きく表示" else "ホーム画面長押し > ウィジェットから追加",
+                    shape = bottomShape,
                     onClick = {
                         showMenuSheet = false
                         onPinSingleGameWidget()
@@ -277,15 +302,13 @@ fun DashboardScreen(
                 )
 
                 if (state.linked) {
-                    HorizontalDivider(
-                        color = HoYoColors.Border,
-                        modifier = Modifier.padding(vertical = 4.dp)
-                    )
-                    SheetActionRow(
+                    Spacer(Modifier.height(8.dp))
+                    SheetListItem(
                         icon = Icons.AutoMirrored.Rounded.Logout,
-                        tint = HoYoColors.Danger,
                         title = "HoYoLAB連携を解除",
-                        subtitle = "保存されたCookieとローカルキャッシュを削除します",
+                        subtitle = "保存されたCookieとローカルキャッシュを削除",
+                        shape = singleShape,
+                        isDestructive = true,
                         onClick = {
                             showMenuSheet = false
                             onUnlink()
@@ -297,92 +320,9 @@ fun DashboardScreen(
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun DashboardTopBar(
-    linked: Boolean,
-    isRefreshing: Boolean,
-    lastUpdatedEpochMs: Long?,
-    nowMs: Long,
-    onRefresh: () -> Unit,
-    onOpenMenu: () -> Unit
-) {
-    val infiniteTransition = rememberInfiniteTransition(label = "refreshSpin")
-    val rotation by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(900, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "refreshAngle"
-    )
-
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 18.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Box(
-            modifier = Modifier
-                .size(36.dp)
-                .clip(RoundedCornerShape(11.dp))
-                .background(
-                    Brush.linearGradient(
-                        listOf(HoYoColors.BrandPrimary, HoYoColors.BrandSecondary)
-                    )
-                ),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.AutoAwesome,
-                contentDescription = null,
-                tint = Color(0xFF0A1229),
-                modifier = Modifier.size(20.dp)
-            )
-        }
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
-            Text(
-                text = "HoYoDashboard",
-                style = MaterialTheme.typography.titleLarge,
-                color = HoYoColors.TextPrimary
-            )
-            if (linked) {
-                val statusText = if (isRefreshing) {
-                    "最新データを同期中..."
-                } else {
-                    TimeFormatters.formatRelativeUpdated(lastUpdatedEpochMs, nowMs)
-                }
-                Text(
-                    text = statusText,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (isRefreshing) HoYoColors.BrandPrimary else HoYoColors.TextSecondary
-                )
-            }
-        }
-        if (linked) {
-            IconButton(onClick = onRefresh, enabled = !isRefreshing) {
-                Icon(
-                    imageVector = Icons.Rounded.Refresh,
-                    contentDescription = "更新",
-                    tint = if (isRefreshing) HoYoColors.BrandPrimary else HoYoColors.TextPrimary,
-                    modifier = Modifier.rotate(if (isRefreshing) rotation else 0f)
-                )
-            }
-        }
-        IconButton(onClick = onOpenMenu) {
-            Icon(
-                imageVector = Icons.Rounded.MoreVert,
-                contentDescription = "メニュー",
-                tint = HoYoColors.TextPrimary
-            )
-        }
-    }
-}
-
-@Composable
-private fun QuickOverviewStrip(
+private fun OverviewActionBar(
     items: List<DashboardItem>,
     nowMs: Long,
     isCheckingIn: Boolean,
@@ -397,123 +337,71 @@ private fun QuickOverviewStrip(
     val completedDailies = estimated.count { it.note?.dailyCompleted == true }
     val totalWithNotes = estimated.count { it.note != null }
 
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Surface(
-            color = HoYoColors.Surface,
-            shape = RoundedCornerShape(16.dp),
-            modifier = Modifier
-                .weight(1f)
-                .border(1.dp, HoYoColors.Border, RoundedCornerShape(16.dp))
+            color = if (nearCapCount > 0) {
+                MaterialTheme.colorScheme.errorContainer
+            } else {
+                MaterialTheme.colorScheme.secondaryContainer
+            },
+            contentColor = if (nearCapCount > 0) {
+                MaterialTheme.colorScheme.onErrorContainer
+            } else {
+                MaterialTheme.colorScheme.onSecondaryContainer
+            },
+            shape = MaterialTheme.shapes.large,
+            modifier = Modifier.fillMaxWidth()
         ) {
             Row(
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                if (nearCapCount > 0) {
-                    Icon(
-                        imageVector = Icons.Rounded.WarningAmber,
-                        contentDescription = null,
-                        tint = HoYoColors.Warning,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Column {
-                        Text(
-                            "${nearCapCount}件が満タン間近",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = HoYoColors.Warning
-                        )
-                        Text(
-                            "デイリー $completedDailies/$totalWithNotes 完了",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = HoYoColors.TextSecondary
-                        )
-                    }
-                } else {
-                    Icon(
-                        imageVector = Icons.Rounded.CheckCircle,
-                        contentDescription = null,
-                        tint = HoYoColors.Success,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Column {
-                        Text(
-                            "デイリー $completedDailies / $totalWithNotes",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = HoYoColors.TextPrimary
-                        )
-                        Text(
-                            "スタミナ余裕あり",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = HoYoColors.TextSecondary
-                        )
-                    }
-                }
-            }
-        }
-
-        Surface(
-            onClick = { if (!isCheckingIn) onClaimDailyRewards() },
-            color = HoYoColors.BrandPrimary.copy(alpha = 0.16f),
-            shape = RoundedCornerShape(16.dp),
-            modifier = Modifier.border(
-                1.dp,
-                HoYoColors.BrandPrimary.copy(alpha = 0.35f),
-                RoundedCornerShape(16.dp)
-            )
-        ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                if (isCheckingIn) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(16.dp),
-                        strokeWidth = 2.dp,
-                        color = HoYoColors.BrandPrimary
-                    )
-                } else {
-                    Icon(
-                        imageVector = Icons.Rounded.CardGiftcard,
-                        contentDescription = null,
-                        tint = HoYoColors.BrandPrimary,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-                Text(
-                    "ログイン受取",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = HoYoColors.BrandPrimary
-                )
-            }
-        }
-
-        Surface(
-            onClick = onOpenWidgets,
-            color = HoYoColors.Surface,
-            shape = RoundedCornerShape(16.dp),
-            modifier = Modifier.border(1.dp, HoYoColors.Border, RoundedCornerShape(16.dp))
-        ) {
-            Box(
-                modifier = Modifier.padding(12.dp),
-                contentAlignment = Alignment.Center
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Icon(
-                    imageVector = Icons.Rounded.Widgets,
-                    contentDescription = "ウィジェット追加",
-                    tint = HoYoColors.TextSecondary,
-                    modifier = Modifier.size(18.dp)
+                    imageVector = if (nearCapCount > 0) Icons.Rounded.WarningAmber else Icons.Rounded.CheckCircle,
+                    contentDescription = null,
+                    modifier = Modifier.size(22.dp)
                 )
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        text = if (nearCapCount > 0) "${nearCapCount}件が満タン間近です" else "デイリー進捗 $completedDailies / $totalWithNotes",
+                        style = MaterialTheme.typography.titleSmallEmphasized
+                    )
+                    Text(
+                        text = if (nearCapCount > 0) "デイリー完了 $completedDailies / $totalWithNotes" else "スタミナに余裕があります",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+            }
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            FilledTonalButton(
+                onClick = onClaimDailyRewards,
+                enabled = !isCheckingIn,
+                modifier = Modifier.weight(1f)
+            ) {
+                if (isCheckingIn) {
+                    LoadingIndicator(modifier = Modifier.size(18.dp))
+                } else {
+                    Icon(Icons.Rounded.CardGiftcard, contentDescription = null, modifier = Modifier.size(18.dp))
+                }
+                Spacer(Modifier.width(8.dp))
+                Text("ログイン報酬を受取")
+            }
+            OutlinedButton(onClick = onOpenWidgets) {
+                Icon(Icons.Rounded.Widgets, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("ウィジェット")
             }
         }
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun GameStatusCard(
     item: DashboardItem,
@@ -523,103 +411,62 @@ private fun GameStatusCard(
     val liveItem = remember(item, nowMs) { item.estimatedAt(nowMs) }
     val game = liveItem.role.game
     val note = liveItem.note
-    val theme = game.visualTheme()
+    val roleColors = game.tonalRole()
 
     val isFull = note != null && note.resource.maximum > 0 && note.resource.current >= note.resource.maximum
     val isNearFull = note != null && !isFull && note.resource.fraction >= 0.85f
-    val barStart = when {
-        isFull -> HoYoColors.Danger
-        isNearFull -> HoYoColors.Warning
-        else -> theme.accent
-    }
-    val barEnd = when {
-        isFull -> Color(0xFFFB7185)
-        isNearFull -> Color(0xFFF59E0B)
-        else -> theme.accentSecondary
-    }
 
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(24.dp))
-            .background(HoYoColors.Surface)
-            .background(
-                Brush.verticalGradient(
-                    colors = listOf(theme.cardTint, Color.Transparent),
-                    endY = 260f
-                )
-            )
-            .border(
-                width = 1.dp,
-                color = if (isFull) HoYoColors.Danger.copy(alpha = 0.45f) else HoYoColors.Border,
-                shape = RoundedCornerShape(24.dp)
-            )
-            .clickable(onClick = onClick)
+    Card(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.extraLarge,
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+        )
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+                .padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            // Card Header
+            // Header
             Row(verticalAlignment = Alignment.CenterVertically) {
-                GameBadgeIcon(game = game, size = 42.dp)
-                Spacer(Modifier.width(12.dp))
+                GameAvatarBadge(game = game, size = 44.dp)
+                Spacer(Modifier.width(14.dp))
                 Column(Modifier.weight(1f)) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Text(
-                            text = game.label,
-                            style = MaterialTheme.typography.titleLarge,
-                            color = HoYoColors.TextPrimary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Text(
-                            text = "${liveItem.role.nickname} · ${liveItem.role.uid}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = HoYoColors.TextSecondary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false)
-                        )
-                        StatusPill(
-                            text = liveItem.role.serverLabel,
-                            textColor = theme.accent,
-                            backgroundColor = theme.badgeBg
-                        )
-                    }
+                    Text(
+                        text = game.label,
+                        style = MaterialTheme.typography.titleLargeEmphasized,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = "${liveItem.role.nickname} · ${liveItem.role.uid} · ${liveItem.role.serverLabel}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
                 Icon(
                     imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
                     contentDescription = "詳細を見る",
-                    tint = HoYoColors.TextMuted,
-                    modifier = Modifier.size(22.dp)
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
 
             if (note == null) {
                 if (liveItem.isRefreshing) {
-                    LinearProgressIndicator(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(4.dp)
-                            .clip(CircleShape),
-                        color = theme.accent,
-                        trackColor = Color.White.copy(alpha = 0.08f)
+                    LinearWavyProgressIndicator(
+                        modifier = Modifier.fillMaxWidth(),
+                        color = roleColors.accent
                     )
                     Text(
-                        "リアルタイム情報を読み込み中...",
+                        text = "リアルタイム情報を読み込み中...",
                         style = MaterialTheme.typography.bodySmall,
-                        color = HoYoColors.TextSecondary
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 } else {
                     Row(
@@ -629,19 +476,19 @@ private fun GameStatusCard(
                         Icon(
                             imageVector = Icons.Rounded.ErrorOutline,
                             contentDescription = null,
-                            tint = HoYoColors.Danger,
+                            tint = MaterialTheme.colorScheme.error,
                             modifier = Modifier.size(18.dp)
                         )
                         Text(
                             text = liveItem.error ?: "リアルタイム情報を取得できませんでした",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = HoYoColors.Danger
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.error
                         )
                     }
                 }
             } else {
-                // Hero Resource Section
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                // Hero Resource Metric (One emphasized anchor per card)
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.Bottom
@@ -650,41 +497,33 @@ private fun GameStatusCard(
                             Text(
                                 text = game.resource,
                                 style = MaterialTheme.typography.labelMedium,
-                                color = HoYoColors.TextSecondary
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                             Row(verticalAlignment = Alignment.Bottom) {
                                 Text(
                                     text = note.resource.current.toString(),
-                                    fontSize = 32.sp,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    color = when {
-                                        isFull -> HoYoColors.Danger
-                                        isNearFull -> HoYoColors.Warning
-                                        else -> HoYoColors.TextPrimary
-                                    },
-                                    letterSpacing = (-0.5).sp
+                                    style = MaterialTheme.typography.displaySmallEmphasized,
+                                    color = if (isFull) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
                                 )
                                 Text(
                                     text = " / ${note.resource.maximum}",
                                     style = MaterialTheme.typography.titleMedium,
-                                    color = HoYoColors.TextSecondary,
-                                    modifier = Modifier.padding(bottom = 4.dp)
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(bottom = 5.dp)
                                 )
                             }
                         }
 
-                        // Recovery ETA Pill
                         val remaining = note.secondsUntilFull
                         if (remaining != null) {
                             Column(horizontalAlignment = Alignment.End) {
                                 if (isFull || remaining <= 0L) {
-                                    StatusPill(
-                                        text = "満タン!",
-                                        textColor = HoYoColors.Danger,
-                                        backgroundColor = HoYoColors.DangerBg
+                                    TonalStatusLabel(
+                                        text = "満タン",
+                                        containerColor = MaterialTheme.colorScheme.errorContainer,
+                                        contentColor = MaterialTheme.colorScheme.onErrorContainer
                                     )
                                 } else {
-                                    val fullAt = note.fullAtEpochMs(nowMs)
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(4.dp)
@@ -692,20 +531,20 @@ private fun GameStatusCard(
                                         Icon(
                                             imageVector = Icons.Rounded.Schedule,
                                             contentDescription = null,
-                                            tint = if (isNearFull) HoYoColors.Warning else theme.accent,
-                                            modifier = Modifier.size(14.dp)
+                                            tint = if (isNearFull) MaterialTheme.colorScheme.error else roleColors.accent,
+                                            modifier = Modifier.size(15.dp)
                                         )
                                         Text(
                                             text = "残り ${TimeFormatters.formatRemainingDuration(remaining)}",
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = if (isNearFull) HoYoColors.Warning else HoYoColors.TextPrimary
+                                            style = MaterialTheme.typography.labelLargeEmphasized,
+                                            color = if (isNearFull) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
                                         )
                                     }
-                                    if (fullAt != null) {
+                                    note.fullAtEpochMs(nowMs)?.let { fullAt ->
                                         Text(
                                             text = "${TimeFormatters.formatFullClockTime(fullAt, nowMs)} 満タン",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = HoYoColors.TextSecondary
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
                                     }
                                 }
@@ -713,21 +552,18 @@ private fun GameStatusCard(
                         }
                     }
 
-                    GradientProgressBar(
+                    ExpressiveResourceProgress(
                         fraction = note.resource.fraction,
-                        startColor = barStart,
-                        endColor = barEnd,
-                        height = 9.dp
+                        color = if (isFull || isNearFull) MaterialTheme.colorScheme.error else roleColors.accent,
+                        trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                        isComplete = isFull
                     )
                 }
 
-                // Daily + Detail Grid Chips
+                // Tonal 2-column metrics grid
                 val metricItems = buildList {
                     note.daily?.let { d ->
-                        val statusText = when {
-                            note.dailyCompleted == true -> "${d.current}/${d.maximum} 完了"
-                            else -> "${d.current}/${d.maximum}"
-                        }
+                        val statusText = if (note.dailyCompleted == true) "${d.current}/${d.maximum} 完了" else "${d.current}/${d.maximum}"
                         add(Triple("デイリー", statusText, note.dailyCompleted == true))
                     }
                     note.details.take(3).forEach { detail ->
@@ -744,16 +580,14 @@ private fun GameStatusCard(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 rowItems.forEach { (label, value, highlight) ->
-                                    MetricChipTile(
+                                    MetricTile(
                                         label = label,
                                         value = value,
                                         highlight = highlight,
                                         modifier = Modifier.weight(1f)
                                     )
                                 }
-                                if (rowItems.size == 1) {
-                                    Spacer(Modifier.weight(1f))
-                                }
+                                if (rowItems.size == 1) Spacer(Modifier.weight(1f))
                             }
                         }
                     }
@@ -763,7 +597,7 @@ private fun GameStatusCard(
                     Text(
                         text = "キャッシュ表示中（最新取得エラー: ${liveItem.error}）",
                         style = MaterialTheme.typography.labelSmall,
-                        color = HoYoColors.Warning
+                        color = MaterialTheme.colorScheme.error
                     )
                 }
             }
@@ -772,103 +606,72 @@ private fun GameStatusCard(
 }
 
 @Composable
-private fun MetricChipTile(
+private fun MetricTile(
     label: String,
     value: String,
     highlight: Boolean,
     modifier: Modifier = Modifier
 ) {
-    Column(
-        modifier = modifier
-            .clip(RoundedCornerShape(14.dp))
-            .background(Color.White.copy(alpha = 0.045f))
-            .border(
-                1.dp,
-                if (highlight) HoYoColors.Success.copy(alpha = 0.3f) else HoYoColors.Border,
-                RoundedCornerShape(14.dp)
-            )
-            .padding(horizontal = 12.dp, vertical = 9.dp),
-        verticalArrangement = Arrangement.spacedBy(2.dp)
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall,
-            color = HoYoColors.TextSecondary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
-        Text(
-            text = value,
-            style = MaterialTheme.typography.bodyMedium,
-            fontWeight = FontWeight.SemiBold,
-            color = if (highlight) HoYoColors.Success else HoYoColors.TextPrimary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
-    }
-}
-
-@Composable
-private fun ErrorBanner(message: String, onRetry: () -> Unit) {
     Surface(
-        color = HoYoColors.DangerBg,
-        shape = RoundedCornerShape(16.dp),
-        modifier = Modifier
-            .fillMaxWidth()
-            .border(1.dp, HoYoColors.Danger.copy(alpha = 0.4f), RoundedCornerShape(16.dp))
+        modifier = modifier,
+        shape = MaterialTheme.shapes.medium,
+        color = if (highlight) {
+            MaterialTheme.colorScheme.secondaryContainer
+        } else {
+            MaterialTheme.colorScheme.surfaceContainer
+        },
+        contentColor = if (highlight) {
+            MaterialTheme.colorScheme.onSecondaryContainer
+        } else {
+            MaterialTheme.colorScheme.onSurface
+        }
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically
+        Column(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
-            Icon(
-                imageVector = Icons.Rounded.ErrorOutline,
-                contentDescription = null,
-                tint = HoYoColors.Danger,
-                modifier = Modifier.size(20.dp)
-            )
-            Spacer(Modifier.width(10.dp))
             Text(
-                text = message,
-                style = MaterialTheme.typography.bodySmall,
-                color = HoYoColors.TextPrimary,
-                modifier = Modifier.weight(1f)
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = if (highlight) {
+                    MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.8f)
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
-            TextButton(onClick = onRetry) {
-                Text("再試行", color = HoYoColors.Danger)
-            }
+            Text(
+                text = value,
+                style = MaterialTheme.typography.titleSmall,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
 }
 
 @Composable
-private fun CheckInResultBanner(message: String, onDismiss: () -> Unit) {
+private fun ErrorCard(message: String, onRetry: () -> Unit) {
     Surface(
-        color = HoYoColors.SuccessBg,
-        shape = RoundedCornerShape(16.dp),
-        modifier = Modifier
-            .fillMaxWidth()
-            .border(1.dp, HoYoColors.Success.copy(alpha = 0.35f), RoundedCornerShape(16.dp))
+        color = MaterialTheme.colorScheme.errorContainer,
+        contentColor = MaterialTheme.colorScheme.onErrorContainer,
+        shape = MaterialTheme.shapes.large,
+        modifier = Modifier.fillMaxWidth()
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(
-                imageVector = Icons.Rounded.CardGiftcard,
-                contentDescription = null,
-                tint = HoYoColors.Success,
-                modifier = Modifier.size(18.dp)
-            )
-            Spacer(Modifier.width(10.dp))
+            Icon(Icons.Rounded.ErrorOutline, contentDescription = null, modifier = Modifier.size(20.dp))
+            Spacer(Modifier.width(12.dp))
             Text(
                 text = message,
-                style = MaterialTheme.typography.bodySmall,
-                color = HoYoColors.TextPrimary,
+                style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier.weight(1f)
             )
-            TextButton(onClick = onDismiss) {
-                Text("閉じる", color = HoYoColors.Success)
+            TextButton(onClick = onRetry) {
+                Text("再試行", color = MaterialTheme.colorScheme.onErrorContainer)
             }
         }
     }
@@ -876,36 +679,39 @@ private fun CheckInResultBanner(message: String, onDismiss: () -> Unit) {
 
 @Composable
 private fun EmptyAccountsCard(onRefresh: () -> Unit) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(24.dp))
-            .background(HoYoColors.Surface)
-            .border(1.dp, HoYoColors.Border, RoundedCornerShape(24.dp))
-            .padding(24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.extraLarge,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
     ) {
-        Icon(
-            imageVector = Icons.Rounded.ErrorOutline,
-            contentDescription = null,
-            tint = HoYoColors.TextSecondary,
-            modifier = Modifier.size(40.dp)
-        )
-        Text(
-            "紐付いたゲームアカウントが見つかりませんでした",
-            style = MaterialTheme.typography.titleMedium,
-            color = HoYoColors.TextPrimary
-        )
-        Text(
-            "HoYoLABで原神・崩壊：スターレイル・ゼンレスゾーンゼロの戦績が公開されているか確認してください。",
-            style = MaterialTheme.typography.bodySmall,
-            color = HoYoColors.TextSecondary
-        )
-        OutlinedButton(onClick = onRefresh) { Text("再読み込み") }
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.ErrorOutline,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(36.dp)
+            )
+            Text(
+                text = "紐付いたゲームアカウントが見つかりませんでした",
+                style = MaterialTheme.typography.titleMedium
+            )
+            Text(
+                text = "HoYoLABまたは米游社で戦績が公開されているか確認してください。",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            OutlinedButton(onClick = onRefresh) { Text("再読み込み") }
+        }
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun UnlinkedWelcomeContent(
     onLoginClick: () -> Unit,
@@ -913,141 +719,152 @@ private fun UnlinkedWelcomeContent(
 ) {
     Column(
         modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = 24.dp, vertical = 20.dp),
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 24.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.SpaceBetween
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
-            Spacer(Modifier.height(12.dp))
-            Box(
-                modifier = Modifier
-                    .size(64.dp)
-                    .clip(RoundedCornerShape(20.dp))
-                    .background(
-                        Brush.linearGradient(
-                            listOf(HoYoColors.BrandPrimary, HoYoColors.BrandSecondary)
-                        )
-                    ),
-                contentAlignment = Alignment.Center
+        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Surface(
+                modifier = Modifier.size(64.dp),
+                shape = MaterialTheme.shapes.extraLarge,
+                color = MaterialTheme.colorScheme.primaryContainer,
+                contentColor = MaterialTheme.colorScheme.onPrimaryContainer
             ) {
-                Icon(
-                    imageVector = Icons.Rounded.AutoAwesome,
-                    contentDescription = null,
-                    tint = Color(0xFF0A1229),
-                    modifier = Modifier.size(34.dp)
-                )
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = Icons.Rounded.AutoAwesome,
+                        contentDescription = null,
+                        modifier = Modifier.size(32.dp)
+                    )
+                }
             }
             Text(
                 text = "HoYoverse ゲームの\nリアルタイムを一目で。",
-                style = MaterialTheme.typography.headlineMedium,
-                color = HoYoColors.TextPrimary
+                style = MaterialTheme.typography.headlineMediumEmphasized,
+                color = MaterialTheme.colorScheme.onSurface
             )
             Text(
-                text = "原神・崩壊：スターレイル・ゼンレスゾーンゼロの樹脂・開拓力・バッテリーとデイリー進捗をまとめて管理できます。",
-                style = MaterialTheme.typography.bodyMedium,
-                color = HoYoColors.TextSecondary
+                text = "原神・崩壊：スターレイル・ゼンレスゾーンゼロ・崩壊3rdの樹脂や開拓力、デイリー、ガチャ履歴をまとめて確認できます。",
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
 
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                FeatureRow(
+            Spacer(Modifier.height(4.dp))
+
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                WelcomeFeatureItem(
                     icon = Icons.Rounded.Speed,
-                    title = "高速ローカルキャッシュ＆予測回復",
-                    subtitle = "起動した瞬間に現在の推定残量を表示し、バックグラウンドで最新同期"
+                    title = "キャッシュ＆リアルタイム回復推定",
+                    subtitle = "起動直後に推定残量を表示し、バックグラウンドで最新同期",
+                    shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomStart = 6.dp, bottomEnd = 6.dp)
                 )
-                FeatureRow(
+                WelcomeFeatureItem(
                     icon = Icons.Rounded.Widgets,
                     title = "ホーム画面ウィジェット対応",
-                    subtitle = "全ゲーム一覧ウィジェット＆個別ゲームウィジェットを配置可能"
+                    subtitle = "Dynamic Color 対応の全ゲーム一覧＆個別ゲームウィジェット",
+                    shape = RoundedCornerShape(6.dp)
                 )
-                FeatureRow(
+                WelcomeFeatureItem(
                     icon = Icons.Rounded.Security,
                     title = "端末内暗号化ストレージ",
-                    subtitle = "CookieはAndroid Keystore（AES-GCM）で端末内のみに安全保存"
+                    subtitle = "CookieはAndroid Keystore（AES-GCM）で端末内のみに保存",
+                    shape = RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp, bottomStart = 20.dp, bottomEnd = 20.dp)
                 )
             }
         }
+
+        Spacer(Modifier.height(24.dp))
 
         Button(
             onClick = onLoginClick,
             modifier = Modifier
                 .fillMaxWidth()
-                .height(54.dp),
-            shape = RoundedCornerShape(16.dp),
-            colors = ButtonDefaults.buttonColors(
-                containerColor = HoYoColors.BrandPrimary,
-                contentColor = Color(0xFF0A1229)
-            )
+                .height(56.dp),
+            shape = MaterialTheme.shapes.extraLarge
         ) {
             Icon(Icons.AutoMirrored.Rounded.Login, contentDescription = null, modifier = Modifier.size(20.dp))
             Spacer(Modifier.width(8.dp))
-            Text("HoYoLAB にログインして連携", fontWeight = FontWeight.Bold, fontSize = 15.sp)
+            Text(
+                text = "HoYoLAB / 米游社 にログイン",
+                style = MaterialTheme.typography.labelLargeEmphasized
+            )
         }
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun FeatureRow(icon: ImageVector, title: String, subtitle: String) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(HoYoColors.Surface)
-            .border(1.dp, HoYoColors.Border, RoundedCornerShape(16.dp))
-            .padding(14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        Box(
-            modifier = Modifier
-                .size(38.dp)
-                .clip(RoundedCornerShape(11.dp))
-                .background(HoYoColors.BrandPrimary.copy(alpha = 0.14f)),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(icon, contentDescription = null, tint = HoYoColors.BrandPrimary, modifier = Modifier.size(20.dp))
-        }
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(title, style = MaterialTheme.typography.titleMedium, color = HoYoColors.TextPrimary)
-            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = HoYoColors.TextSecondary)
-        }
-    }
-}
-
-@Composable
-private fun SheetActionRow(
+private fun WelcomeFeatureItem(
     icon: ImageVector,
-    tint: Color,
     title: String,
     subtitle: String,
+    shape: RoundedCornerShape
+) {
+    ListItem(
+        modifier = Modifier.clip(shape),
+        colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        leadingContent = {
+            Surface(
+                modifier = Modifier.size(40.dp),
+                shape = MaterialTheme.shapes.medium,
+                color = MaterialTheme.colorScheme.secondaryContainer,
+                contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp))
+                }
+            }
+        },
+        supportingContent = { Text(subtitle, style = MaterialTheme.typography.bodySmall) }
+    ) {
+        Text(title, style = MaterialTheme.typography.titleSmall)
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun SheetListItem(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    shape: RoundedCornerShape,
+    isDestructive: Boolean = false,
     onClick: () -> Unit
 ) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(HoYoColors.SurfaceElevated)
-            .clickable(onClick = onClick)
-            .padding(14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ListItem(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth(),
+        shapes = ListItemDefaults.shapes(shape = shape),
+        colors = ListItemDefaults.colors(
+            containerColor = if (isDestructive) {
+                MaterialTheme.colorScheme.errorContainer
+            } else {
+                MaterialTheme.colorScheme.surfaceContainerLow
+            },
+            contentColor = if (isDestructive) {
+                MaterialTheme.colorScheme.onErrorContainer
+            } else {
+                MaterialTheme.colorScheme.onSurface
+            },
+            supportingContentColor = if (isDestructive) {
+                MaterialTheme.colorScheme.onErrorContainer
+            } else {
+                MaterialTheme.colorScheme.onSurfaceVariant
+            },
+            leadingContentColor = if (isDestructive) {
+                MaterialTheme.colorScheme.onErrorContainer
+            } else {
+                MaterialTheme.colorScheme.primary
+            }
+        ),
+        leadingContent = { Icon(icon, contentDescription = null) },
+        supportingContent = { Text(subtitle) },
+        trailingContent = {
+            if (!isDestructive) {
+                Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null)
+            }
+        }
     ) {
-        Box(
-            modifier = Modifier
-                .size(40.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .background(tint.copy(alpha = 0.16f)),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(22.dp))
-        }
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(title, style = MaterialTheme.typography.titleMedium, color = HoYoColors.TextPrimary)
-            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = HoYoColors.TextSecondary)
-        }
-        Icon(
-            Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-            contentDescription = null,
-            tint = HoYoColors.TextMuted
-        )
+        Text(title)
     }
 }

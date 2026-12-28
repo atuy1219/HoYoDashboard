@@ -5,12 +5,8 @@ import android.appwidget.AppWidgetManager
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
-import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -18,41 +14,38 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Icon
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SegmentedListItem
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.atuy.hoyodashboard.api.Game
 import com.atuy.hoyodashboard.data.DashboardCache
-import com.atuy.hoyodashboard.ui.GameBadgeIcon
-import com.atuy.hoyodashboard.ui.theme.HoYoColors
+import com.atuy.hoyodashboard.ui.GameAvatarBadge
 import com.atuy.hoyodashboard.ui.theme.HoYoTheme
-import com.atuy.hoyodashboard.ui.theme.visualTheme
 
 class WidgetConfigActivity : ComponentActivity() {
+    @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
     override fun onCreate(savedInstanceState: Bundle?) {
-        enableEdgeToEdge(
-            statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
-            navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
-        )
+        enableEdgeToEdge()
         super.onCreate(savedInstanceState)
 
         val appWidgetId = intent?.extras?.getInt(
@@ -68,116 +61,128 @@ class WidgetConfigActivity : ComponentActivity() {
 
         val cachedByGame = DashboardCache.read(this)?.items?.associateBy { it.role.game }.orEmpty()
         val initialSelection = WidgetUpdater.getGameForWidget(this, appWidgetId)
+        val selectableGames = Game.entries.filter { it != Game.TOT }
 
         setContent {
             HoYoTheme {
                 var selected by remember { mutableStateOf(initialSelection) }
 
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(HoYoColors.Background)
-                        .safeDrawingPadding()
-                        .padding(20.dp),
-                    verticalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                        Text(
-                            "ウィジェットに表示するゲーム",
-                            style = MaterialTheme.typography.headlineSmall,
-                            color = HoYoColors.TextPrimary
+                Scaffold(
+                    modifier = Modifier.fillMaxSize(),
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    topBar = {
+                        TopAppBar(
+                            colors = TopAppBarDefaults.topAppBarColors(
+                                containerColor = MaterialTheme.colorScheme.surface
+                            ),
+                            title = {
+                                Text(
+                                    text = "ウィジェット設定",
+                                    style = MaterialTheme.typography.titleLargeEmphasized
+                                )
+                            }
                         )
-                        Text(
-                            "ホーム画面でリアルタイムの残量・満タン時刻・デイリー進捗を表示するタイトルを選んでください。",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = HoYoColors.TextSecondary
-                        )
-
-                        Spacer(Modifier.height(4.dp))
-
-                        Game.entries.filter { it != Game.TOT }.forEach { game ->
-                            val isSelected = selected == game
-                            val theme = game.visualTheme()
-                            val role = cachedByGame[game]?.role
+                    },
+                    bottomBar = {
+                        Surface(
+                            color = MaterialTheme.colorScheme.surface,
+                            tonalElevation = 2.dp
+                        ) {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(18.dp))
-                                    .background(
-                                        if (isSelected) theme.cardTint else HoYoColors.Surface
-                                    )
-                                    .border(
-                                        width = if (isSelected) 1.5.dp else 1.dp,
-                                        color = if (isSelected) theme.accent else HoYoColors.Border,
-                                        shape = RoundedCornerShape(18.dp)
-                                    )
-                                    .clickable { selected = game }
-                                    .padding(16.dp),
-                                verticalAlignment = Alignment.CenterVertically
+                                    .navigationBarsPadding()
+                                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
-                                GameBadgeIcon(game = game, size = 44.dp)
-                                Spacer(Modifier.width(14.dp))
-                                Column(Modifier.weight(1f)) {
-                                    Text(
-                                        game.label,
-                                        style = MaterialTheme.typography.titleMedium,
-                                        color = HoYoColors.TextPrimary
-                                    )
-                                    Text(
-                                        role?.let { "${it.nickname} · ${it.uid}" } ?: "${game.resource}を表示",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = HoYoColors.TextSecondary
-                                    )
+                                TextButton(
+                                    onClick = { finish() },
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Text("キャンセル")
                                 }
-                                if (isSelected) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.CheckCircle,
-                                        contentDescription = "選択中",
-                                        tint = theme.accent
-                                    )
+                                Button(
+                                    onClick = {
+                                        WidgetUpdater.saveGameForWidget(this@WidgetConfigActivity, appWidgetId, selected)
+                                        val manager = AppWidgetManager.getInstance(this@WidgetConfigActivity)
+                                        WidgetUpdater.updateSingleGameWidgets(
+                                            this@WidgetConfigActivity,
+                                            manager,
+                                            intArrayOf(appWidgetId)
+                                        )
+                                        WidgetSyncWorker.schedulePeriodic(this@WidgetConfigActivity)
+                                        WidgetSyncWorker.enqueueImmediate(this@WidgetConfigActivity)
+                                        setResult(
+                                            Activity.RESULT_OK,
+                                            Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId)
+                                        )
+                                        finish()
+                                    },
+                                    modifier = Modifier.weight(2f)
+                                ) {
+                                    Text("ウィジェットを配置")
                                 }
                             }
                         }
                     }
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) { innerPadding ->
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(innerPadding)
+                            .verticalScroll(rememberScrollState())
+                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(16.dp)
                     ) {
-                        TextButton(
-                            onClick = { finish() },
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Text("キャンセル")
-                        }
-                        Button(
-                            onClick = {
-                                WidgetUpdater.saveGameForWidget(this@WidgetConfigActivity, appWidgetId, selected)
-                                val manager = AppWidgetManager.getInstance(this@WidgetConfigActivity)
-                                WidgetUpdater.updateSingleGameWidgets(
-                                    this@WidgetConfigActivity,
-                                    manager,
-                                    intArrayOf(appWidgetId)
-                                )
-                                WidgetSyncWorker.schedulePeriodic(this@WidgetConfigActivity)
-                                WidgetSyncWorker.enqueueImmediate(this@WidgetConfigActivity)
-                                setResult(
-                                    Activity.RESULT_OK,
-                                    Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId)
-                                )
-                                finish()
-                            },
-                            modifier = Modifier
-                                .weight(2f)
-                                .height(50.dp),
-                            shape = RoundedCornerShape(14.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = HoYoColors.BrandPrimary,
-                                contentColor = Color(0xFF0A1229)
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(
+                                text = "表示するゲームを選択",
+                                style = MaterialTheme.typography.headlineSmallEmphasized
                             )
-                        ) {
-                            Text("ウィジェットを配置", fontWeight = FontWeight.Bold)
+                            Text(
+                                text = "ホーム画面でリアルタイムの残量・満タン時刻・デイリー進捗を表示するタイトルを選んでください。",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
+
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            selectableGames.forEachIndexed { index, game ->
+                                val isSelected = selected == game
+                                val role = cachedByGame[game]?.role
+
+                                SegmentedListItem(
+                                    selected = isSelected,
+                                    onClick = { selected = game },
+                                    shapes = ListItemDefaults.segmentedShapes(
+                                        index = index,
+                                        count = selectableGames.size
+                                    ),
+                                    colors = ListItemDefaults.segmentedColors(),
+                                    leadingContent = {
+                                        GameAvatarBadge(game = game, size = 44.dp)
+                                    },
+                                    supportingContent = {
+                                        Text(
+                                            text = role?.let { "${it.nickname} · ${it.uid}" } ?: "${game.resource}を表示"
+                                        )
+                                    },
+                                    trailingContent = {
+                                        RadioButton(
+                                            selected = isSelected,
+                                            onClick = null
+                                        )
+                                    }
+                                ) {
+                                    Text(
+                                        text = game.label,
+                                        style = MaterialTheme.typography.titleMediumEmphasized
+                                    )
+                                }
+                            }
+                        }
+
+                        Spacer(Modifier.height(8.dp))
                     }
                 }
             }

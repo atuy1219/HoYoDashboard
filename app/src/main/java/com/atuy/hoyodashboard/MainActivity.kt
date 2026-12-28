@@ -5,7 +5,6 @@ import android.content.Intent
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
-import androidx.activity.SystemBarStyle
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -17,6 +16,8 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -32,7 +33,6 @@ import com.atuy.hoyodashboard.api.ApiRegion
 import com.atuy.hoyodashboard.api.Game
 import com.atuy.hoyodashboard.data.DashboardRepository
 import com.atuy.hoyodashboard.ui.DashboardScreen
-import com.atuy.hoyodashboard.ui.theme.HoYoColors
 import com.atuy.hoyodashboard.ui.theme.HoYoTheme
 import com.atuy.hoyodashboard.widget.WidgetUpdater
 import kotlinx.coroutines.delay
@@ -42,10 +42,7 @@ class MainActivity : ComponentActivity() {
     private var pendingDeepLink by mutableStateOf<Pair<Game, String?>?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        enableEdgeToEdge(
-            statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
-            navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
-        )
+        enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         DashboardRepository.hydrate(this)
         parseDeepLink(intent)
@@ -72,6 +69,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun HoYoDashboardApp(
     deepLink: Pair<Game, String?>?,
@@ -127,21 +125,24 @@ private fun HoYoDashboardApp(
     }
 
     HoYoTheme {
+        val spatialSpec = MaterialTheme.motionScheme.defaultSpatialSpec<androidx.compose.ui.unit.IntOffset>()
+        val effectsSpec = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
+
         Surface(
             modifier = Modifier.fillMaxSize(),
-            color = HoYoColors.Background
+            color = MaterialTheme.colorScheme.surface
         ) {
             AnimatedContent(
                 targetState = selectedItem,
                 transitionSpec = {
                     if (targetState != null && initialState == null) {
-                        (slideInHorizontally { it / 4 } + fadeIn()) togetherWith
-                            (slideOutHorizontally { -it / 5 } + fadeOut())
+                        (slideInHorizontally(spatialSpec) { it / 4 } + fadeIn(effectsSpec)) togetherWith
+                            (slideOutHorizontally(spatialSpec) { -it / 5 } + fadeOut(effectsSpec))
                     } else if (targetState == null && initialState != null) {
-                        (slideInHorizontally { -it / 4 } + fadeIn()) togetherWith
-                            (slideOutHorizontally { it / 5 } + fadeOut())
+                        (slideInHorizontally(spatialSpec) { -it / 4 } + fadeIn(effectsSpec)) togetherWith
+                            (slideOutHorizontally(spatialSpec) { it / 5 } + fadeOut(effectsSpec))
                     } else {
-                        fadeIn() togetherWith fadeOut()
+                        fadeIn(effectsSpec) togetherWith fadeOut(effectsSpec)
                     }
                 },
                 label = "screenTransition"

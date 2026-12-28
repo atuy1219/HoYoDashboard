@@ -5,9 +5,10 @@ import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
-import android.graphics.Color
+import android.os.Build
 import android.view.View
 import android.widget.RemoteViews
+import androidx.annotation.ColorRes
 import com.atuy.hoyodashboard.MainActivity
 import com.atuy.hoyodashboard.R
 import com.atuy.hoyodashboard.SecureCookieStore
@@ -165,7 +166,7 @@ object WidgetUpdater {
                 refreshPendingIntent(context, HoYoSingleGameWidgetProvider::class.java, 20000 + widgetId)
             )
             views.setTextViewText(R.id.single_game_title, targetGame.label)
-            views.setTextColor(R.id.single_game_title, gameAccentColor(targetGame))
+            views.setThemedTextColor(context, R.id.single_game_title, gameAccentColorRes(targetGame))
             views.setTextViewText(R.id.single_resource_label, targetGame.resource)
             views.setTextViewText(
                 R.id.single_footer_right,
@@ -175,28 +176,33 @@ object WidgetUpdater {
             val note = item?.note
             if (!linked) {
                 views.setTextViewText(R.id.single_value_current, "--")
+                views.setThemedTextColor(context, R.id.single_value_current, R.color.widget_on_surface)
                 views.setTextViewText(R.id.single_value_max, "")
                 views.setProgressBar(R.id.single_progress, 100, 0, false)
                 views.setTextViewText(R.id.single_eta, "タップしてログイン")
+                views.setThemedTextColor(context, R.id.single_eta, R.color.widget_on_surface_variant)
                 views.setTextViewText(R.id.single_footer_left, "未連携")
-                views.setTextColor(R.id.single_footer_left, Color.parseColor("#9BA7C0"))
+                views.setThemedTextColor(context, R.id.single_footer_left, R.color.widget_on_surface_variant)
             } else if (note == null) {
                 views.setTextViewText(R.id.single_value_current, "--")
+                views.setThemedTextColor(context, R.id.single_value_current, R.color.widget_on_surface)
                 views.setTextViewText(R.id.single_value_max, "")
                 views.setProgressBar(R.id.single_progress, 100, 0, false)
                 views.setTextViewText(R.id.single_eta, item?.error ?: "データ未取得")
+                views.setThemedTextColor(context, R.id.single_eta, R.color.widget_on_surface_variant)
                 views.setTextViewText(R.id.single_footer_left, "タップして更新")
-                views.setTextColor(R.id.single_footer_left, Color.parseColor("#9BA7C0"))
+                views.setThemedTextColor(context, R.id.single_footer_left, R.color.widget_on_surface_variant)
             } else {
                 val isFull = note.resource.maximum > 0 && note.resource.current >= note.resource.maximum
                 val isNear = !isFull && note.resource.fraction >= 0.85f
                 views.setTextViewText(R.id.single_value_current, note.resource.current.toString())
-                views.setTextColor(
+                views.setThemedTextColor(
+                    context,
                     R.id.single_value_current,
                     when {
-                        isFull -> Color.parseColor("#F87171")
-                        isNear -> Color.parseColor("#FBBF24")
-                        else -> Color.parseColor("#F3F6FC")
+                        isFull -> R.color.widget_error
+                        isNear -> R.color.widget_tertiary
+                        else -> R.color.widget_on_surface
                     }
                 )
                 views.setTextViewText(R.id.single_value_max, "/ ${note.resource.maximum}")
@@ -204,7 +210,7 @@ object WidgetUpdater {
 
                 val remaining = note.secondsUntilFull
                 val etaText = when {
-                    isFull || (remaining != null && remaining <= 0L) -> "満タン!"
+                    isFull || (remaining != null && remaining <= 0L) -> "満タン"
                     remaining != null -> {
                         val fullAt = note.fullAtEpochMs(nowMs)
                         val dur = "残 ${TimeFormatters.formatRemainingDuration(remaining)}"
@@ -213,9 +219,10 @@ object WidgetUpdater {
                     else -> ""
                 }
                 views.setTextViewText(R.id.single_eta, etaText)
-                views.setTextColor(
+                views.setThemedTextColor(
+                    context,
                     R.id.single_eta,
-                    if (isFull) Color.parseColor("#F87171") else Color.parseColor("#9BA7C0")
+                    if (isFull) R.color.widget_error else R.color.widget_on_surface_variant
                 )
 
                 val dailyText = note.daily?.let { d ->
@@ -223,9 +230,10 @@ object WidgetUpdater {
                     else "デイリー ${d.current}/${d.maximum}"
                 } ?: note.details.firstOrNull()?.let { "${it.name} ${it.value}" } ?: ""
                 views.setTextViewText(R.id.single_footer_left, dailyText)
-                views.setTextColor(
+                views.setThemedTextColor(
+                    context,
                     R.id.single_footer_left,
-                    if (note.dailyCompleted == true) Color.parseColor("#34D399") else Color.parseColor("#DCE4F7")
+                    if (note.dailyCompleted == true) R.color.widget_primary else R.color.widget_on_surface
                 )
             }
 
@@ -247,13 +255,15 @@ object WidgetUpdater {
             openAppPendingIntent(context, requestCode, game, item.role.uid)
         )
         views.setTextViewText(slot.game, game.shortLabel)
-        views.setTextColor(slot.game, gameAccentColor(game))
+        views.setThemedTextColor(context, slot.game, gameAccentColorRes(game))
 
         val note = item.note
         if (note == null) {
             views.setTextViewText(slot.daily, "")
             views.setTextViewText(slot.eta, item.error ?: "取得失敗")
+            views.setThemedTextColor(context, slot.eta, R.color.widget_on_surface_variant)
             views.setTextViewText(slot.value, "--")
+            views.setThemedTextColor(context, slot.value, R.color.widget_on_surface)
             views.setProgressBar(slot.progress, 100, 0, false)
             return
         }
@@ -265,37 +275,48 @@ object WidgetUpdater {
             if (note.dailyCompleted == true) "✓ 完了" else "${d.current}/${d.maximum}"
         } ?: ""
         views.setTextViewText(slot.daily, dailyText)
-        views.setTextColor(
+        views.setThemedTextColor(
+            context,
             slot.daily,
-            if (note.dailyCompleted == true) Color.parseColor("#34D399") else Color.parseColor("#9BA7C0")
+            if (note.dailyCompleted == true) R.color.widget_primary else R.color.widget_on_surface_variant
         )
 
         val remaining = note.secondsUntilFull
         val etaText = when {
-            isFull || (remaining != null && remaining <= 0L) -> "満タン!"
+            isFull || (remaining != null && remaining <= 0L) -> "満タン"
             remaining != null -> "残 ${TimeFormatters.formatRemainingDuration(remaining)}"
             else -> ""
         }
         views.setTextViewText(slot.eta, etaText)
-        views.setTextColor(
+        views.setThemedTextColor(
+            context,
             slot.eta,
             when {
-                isFull -> Color.parseColor("#F87171")
-                isNear -> Color.parseColor("#FBBF24")
-                else -> Color.parseColor("#9BA7C0")
+                isFull -> R.color.widget_error
+                isNear -> R.color.widget_tertiary
+                else -> R.color.widget_on_surface_variant
             }
         )
 
         views.setTextViewText(slot.value, "${note.resource.current}/${note.resource.maximum}")
-        views.setTextColor(
+        views.setThemedTextColor(
+            context,
             slot.value,
             when {
-                isFull -> Color.parseColor("#F87171")
-                isNear -> Color.parseColor("#FBBF24")
-                else -> Color.parseColor("#F3F6FC")
+                isFull -> R.color.widget_error
+                isNear -> R.color.widget_tertiary
+                else -> R.color.widget_on_surface
             }
         )
         views.setProgressBar(slot.progress, 100, (note.resource.fraction * 100f).roundToInt(), false)
+    }
+
+    private fun RemoteViews.setThemedTextColor(context: Context, viewId: Int, @ColorRes colorRes: Int) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            setColor(viewId, "setTextColor", colorRes)
+        } else {
+            setTextColor(viewId, context.getColor(colorRes))
+        }
     }
 
     private fun openAppPendingIntent(
@@ -333,12 +354,13 @@ object WidgetUpdater {
         )
     }
 
-    private fun gameAccentColor(game: Game): Int = when (game) {
-        Game.GENSHIN -> Color.parseColor("#E9C46A")
-        Game.STAR_RAIL -> Color.parseColor("#8EA8FF")
-        Game.ZZZ -> Color.parseColor("#C8F731")
-        Game.HONKAI -> Color.parseColor("#60A5FA")
-        Game.TOT -> Color.parseColor("#F9A8D4")
+    @ColorRes
+    private fun gameAccentColorRes(game: Game): Int = when (game) {
+        Game.GENSHIN -> R.color.widget_primary
+        Game.STAR_RAIL -> R.color.widget_secondary
+        Game.ZZZ -> R.color.widget_tertiary
+        Game.HONKAI -> R.color.widget_primary
+        Game.TOT -> R.color.widget_tertiary
     }
 
     private data class SlotIds(

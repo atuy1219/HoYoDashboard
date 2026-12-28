@@ -22,12 +22,12 @@ jobs:
           gradle-version: '9.9.4'
       - name: Unit tests
         run: gradle :hoyo-api:testDebugUnitTest :app:testDebugUnitTest --no-daemon --stacktrace
-      - name: Build Debug & Unsigned Release APKs
+      - name: Build Debug & Release APKs
         run: gradle :app:assembleDebug :app:assembleRelease --no-daemon --stacktrace
       - uses: actions/upload-artifact@v7
         with:
-          name: app-release-unsigned
-          path: app/build/outputs/apk/release/app-release-unsigned.apk
+          name: app-release
+          path: app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
       - uses: actions/upload-artifact@v7
         with:

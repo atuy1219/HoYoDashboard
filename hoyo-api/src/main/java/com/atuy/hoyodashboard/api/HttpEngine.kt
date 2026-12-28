@@ -49,7 +49,7 @@ internal object HttpEngine {
             builder.get()
         }
         client.newCall(builder.build()).execute().use { response ->
-            val payload = response.body?.string().orEmpty()
+            val payload = response.body.string()
             val headerMap = mutableMapOf<String?, List<String>>()
             response.headers.toMultimap().forEach { (k, v) -> headerMap[k] = v }
             RawResponse(

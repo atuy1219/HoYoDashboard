@@ -44,11 +44,11 @@
 
         <ImageButton
             android:id="@+id/single_refresh_btn"
-            android:layout_width="32dp"
-            android:layout_height="32dp"
+            android:layout_width="36dp"
+            android:layout_height="36dp"
             android:background="@drawable/widget_icon_button_bg"
             android:contentDescription="更新"
-            android:padding="6dp"
+            android:padding="8dp"
             android:scaleType="fitCenter"
             android:src="@drawable/ic_widget_refresh" />
     </LinearLayout>

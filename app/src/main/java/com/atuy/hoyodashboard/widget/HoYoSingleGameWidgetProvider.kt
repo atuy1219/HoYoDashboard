@@ -18,8 +18,7 @@ class HoYoSingleGameWidgetProvider : AppWidgetProvider() {
     override fun onReceive(context: Context, intent: Intent) {
         super.onReceive(context, intent)
         if (intent.action == WidgetUpdater.ACTION_REFRESH_WIDGETS) {
-            WidgetUpdater.updateAll(context, syncing = true)
-            WidgetSyncWorker.enqueueImmediate(context)
+            WidgetUpdater.refreshFromBroadcast(context, goAsync())
         }
     }
 

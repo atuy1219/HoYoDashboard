@@ -33,7 +33,7 @@ object DashboardCache {
             .getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
             .edit()
             .putString(KEY_PAYLOAD, encoded)
-            .apply()
+            .commit()
     }
 
     fun clear(context: Context) {

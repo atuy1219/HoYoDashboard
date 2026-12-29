@@ -2,6 +2,7 @@ package com.atuy.hoyodashboard.widget
 
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
+import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -15,8 +16,21 @@ import com.atuy.hoyodashboard.SecureCookieStore
 import com.atuy.hoyodashboard.api.DashboardItem
 import com.atuy.hoyodashboard.api.Game
 import com.atuy.hoyodashboard.data.DashboardCache
+import com.atuy.hoyodashboard.data.DashboardRepository
 import com.atuy.hoyodashboard.ui.TimeFormatters
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeout
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.roundToInt
+
+enum class WidgetSyncStatus {
+    IDLE,
+    SYNCING,
+    ERROR
+}
 
 object WidgetUpdater {
     const val ACTION_REFRESH_WIDGETS = "com.atuy.hoyodashboard.action.REFRESH_WIDGETS"
@@ -25,6 +39,10 @@ object WidgetUpdater {
 
     private const val PREF_NAME = "hoyo_widget_prefs"
     private const val KEY_GAME_PREFIX = "single_game_"
+    private const val BROADCAST_REFRESH_TIMEOUT_MS = 20_000L
+
+    private val widgetScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val refreshInFlight = AtomicBoolean(false)
 
     fun saveGameForWidget(context: Context, appWidgetId: Int, game: Game) {
         context.applicationContext
@@ -74,18 +92,58 @@ object WidgetUpdater {
         return manager.requestPinAppWidget(provider, null, null)
     }
 
-    fun updateAll(context: Context, syncing: Boolean = false) {
+    /**
+     * Handles a user tap on a widget's refresh button immediately inside the broadcast's
+     * goAsync() window instead of deferring to WorkManager/JobScheduler, which Android
+     * frequently delays or quota-throttles while the app is in the background.
+     */
+    fun refreshFromBroadcast(context: Context, pendingResult: BroadcastReceiver.PendingResult) {
+        val appContext = context.applicationContext
+        if (!refreshInFlight.compareAndSet(false, true)) {
+            updateAll(appContext, status = WidgetSyncStatus.SYNCING)
+            pendingResult.finish()
+            return
+        }
+
+        updateAll(appContext, status = WidgetSyncStatus.SYNCING)
+        widgetScope.launch {
+            var finalStatus = WidgetSyncStatus.IDLE
+            try {
+                if (SecureCookieStore.isLinked(appContext)) {
+                    val items = withTimeout(BROADCAST_REFRESH_TIMEOUT_MS) {
+                        DashboardRepository.refresh(appContext, force = true)
+                    }
+                    val allFailed = items.isNotEmpty() && items.all { it.error != null }
+                    if (allFailed || DashboardRepository.state.value.error != null) {
+                        finalStatus = WidgetSyncStatus.ERROR
+                    }
+                }
+            } catch (_: Exception) {
+                finalStatus = WidgetSyncStatus.ERROR
+            } finally {
+                refreshInFlight.set(false)
+                updateAll(appContext, status = finalStatus)
+                pendingResult.finish()
+            }
+        }
+    }
+
+    fun updateAll(
+        context: Context,
+        syncing: Boolean = false,
+        status: WidgetSyncStatus = if (syncing) WidgetSyncStatus.SYNCING else WidgetSyncStatus.IDLE
+    ) {
         val appContext = context.applicationContext
         val manager = AppWidgetManager.getInstance(appContext)
 
         val allIds = manager.getAppWidgetIds(ComponentName(appContext, HoYoAllGamesWidgetProvider::class.java))
         if (allIds.isNotEmpty()) {
-            updateAllGamesWidgets(appContext, manager, allIds, syncing)
+            updateAllGamesWidgets(appContext, manager, allIds, status = status)
         }
 
         val singleIds = manager.getAppWidgetIds(ComponentName(appContext, HoYoSingleGameWidgetProvider::class.java))
         if (singleIds.isNotEmpty()) {
-            updateSingleGameWidgets(appContext, manager, singleIds, syncing)
+            updateSingleGameWidgets(appContext, manager, singleIds, status = status)
         }
     }
 
@@ -93,7 +151,8 @@ object WidgetUpdater {
         context: Context,
         manager: AppWidgetManager,
         appWidgetIds: IntArray,
-        syncing: Boolean = false
+        syncing: Boolean = false,
+        status: WidgetSyncStatus = if (syncing) WidgetSyncStatus.SYNCING else WidgetSyncStatus.IDLE
     ) {
         val nowMs = System.currentTimeMillis()
         val linked = SecureCookieStore.isLinked(context)
@@ -115,14 +174,29 @@ object WidgetUpdater {
             )
             views.setTextViewText(
                 R.id.widget_updated,
-                if (syncing) "同期中..." else TimeFormatters.formatShortClock(cached?.updatedAtEpochMs)
+                when (status) {
+                    WidgetSyncStatus.SYNCING -> "同期中..."
+                    WidgetSyncStatus.ERROR -> "更新失敗"
+                    WidgetSyncStatus.IDLE -> TimeFormatters.formatShortClock(cached?.updatedAtEpochMs)
+                }
+            )
+            views.setThemedTextColor(
+                context,
+                R.id.widget_updated,
+                when (status) {
+                    WidgetSyncStatus.SYNCING -> R.color.widget_primary
+                    WidgetSyncStatus.ERROR -> R.color.widget_error
+                    WidgetSyncStatus.IDLE -> R.color.widget_on_surface_variant
+                }
             )
 
             if (!linked || items.isEmpty()) {
                 views.setViewVisibility(R.id.widget_empty_text, View.VISIBLE)
                 views.setTextViewText(
                     R.id.widget_empty_text,
-                    if (!linked) "タップしてHoYoLABにログイン" else if (syncing) "データを取得中..." else "タップしてデータを更新"
+                    if (!linked) "タップしてHoYoLABにログイン"
+                    else if (status == WidgetSyncStatus.SYNCING) "データを取得中..."
+                    else "タップしてデータを更新"
                 )
                 slotIds.forEach { views.setViewVisibility(it.container, View.GONE) }
             } else {
@@ -145,7 +219,8 @@ object WidgetUpdater {
         context: Context,
         manager: AppWidgetManager,
         appWidgetIds: IntArray,
-        syncing: Boolean = false
+        syncing: Boolean = false,
+        status: WidgetSyncStatus = if (syncing) WidgetSyncStatus.SYNCING else WidgetSyncStatus.IDLE
     ) {
         val nowMs = System.currentTimeMillis()
         val linked = SecureCookieStore.isLinked(context)
@@ -170,7 +245,20 @@ object WidgetUpdater {
             views.setTextViewText(R.id.single_resource_label, targetGame.resource)
             views.setTextViewText(
                 R.id.single_footer_right,
-                if (syncing) "同期中" else TimeFormatters.formatShortClock(cached?.updatedAtEpochMs)
+                when (status) {
+                    WidgetSyncStatus.SYNCING -> "同期中"
+                    WidgetSyncStatus.ERROR -> "失敗"
+                    WidgetSyncStatus.IDLE -> TimeFormatters.formatShortClock(cached?.updatedAtEpochMs)
+                }
+            )
+            views.setThemedTextColor(
+                context,
+                R.id.single_footer_right,
+                when (status) {
+                    WidgetSyncStatus.SYNCING -> R.color.widget_primary
+                    WidgetSyncStatus.ERROR -> R.color.widget_error
+                    WidgetSyncStatus.IDLE -> R.color.widget_on_surface_variant
+                }
             )
 
             val note = item?.note
@@ -345,6 +433,7 @@ object WidgetUpdater {
     ): PendingIntent {
         val intent = Intent(context, receiverClass).apply {
             action = ACTION_REFRESH_WIDGETS
+            setPackage(context.packageName)
         }
         return PendingIntent.getBroadcast(
             context,

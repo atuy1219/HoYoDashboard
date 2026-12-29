@@ -89,6 +89,8 @@ object DashboardRepository {
         }
 
         if (!refreshMutex.tryLock()) {
+            refreshMutex.lock()
+            refreshMutex.unlock()
             return _state.value.items
         }
         try {
@@ -125,6 +127,9 @@ object DashboardRepository {
             hoyoClient.dashboardStream(cookie, cachedRoles).collect { event ->
                 when (event) {
                     is DashboardEvent.RolesSynced -> {
+                        if (event.roles.isEmpty() && byKey.isNotEmpty()) {
+                            return@collect
+                        }
                         val syncedMap = linkedMapOf<Triple<Game, String, ApiRegion>, DashboardItem>()
                         event.roles.forEach { role ->
                             val key = Triple(role.game, role.uid, role.region)
@@ -163,9 +168,16 @@ object DashboardRepository {
             }
 
             val finalItems = sortItems(byKey.values.map { it.copy(isRefreshing = false) })
-            val finishedAt = System.currentTimeMillis()
-            withContext(Dispatchers.IO) {
-                DashboardCache.save(appContext, finalItems, finishedAt)
+            val anySucceeded = finalItems.any { it.error == null && it.note != null }
+            val finishedAt = if (anySucceeded || _state.value.lastUpdatedEpochMs == null) {
+                System.currentTimeMillis()
+            } else {
+                _state.value.lastUpdatedEpochMs ?: System.currentTimeMillis()
+            }
+            if (finalItems.isNotEmpty()) {
+                withContext(Dispatchers.IO) {
+                    DashboardCache.save(appContext, finalItems, finishedAt)
+                }
             }
             _state.update {
                 it.copy(
